@@ -17,6 +17,7 @@ import {
   Building2,
   GraduationCap,
   Train,
+  Calculator,
 } from 'lucide-react';
 import { savedService } from '../../services/savedService';
 import { getLandmarks } from '../../services/marketplaceService';
@@ -29,7 +30,7 @@ interface PropertyDetailModalProps {
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ property, onClose }) => {
-  const { currentUser, submitConnectRequest, setReportingTarget, showToast } = useApp();
+  const { currentUser, submitConnectRequest, setReportingTarget, showToast, setIsCalculatorOpen } = useApp();
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
 
   // Feature Expansion Modals & Saved State
@@ -321,11 +322,24 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                 </span>
               </div>
 
-              <div className="bg-white/80 px-4 py-2 rounded-xl border border-charcoal-200/40">
-                <span>Estimated 1st Month Outlay (Rent + Deposit + Maint): </span>
-                <strong className="text-forest-800 font-serif text-sm font-bold ml-1">
-                  {formatINR(totalMoveInEstimate)}
-                </strong>
+              <div className="bg-white/80 px-4 py-2 rounded-xl border border-charcoal-200/40 flex flex-wrap items-center gap-3">
+                <div>
+                  <span>Estimated 1st Month Outlay (Rent + Deposit + Maint): </span>
+                  <strong className="text-forest-800 font-serif text-sm font-bold ml-1 tabular-nums">
+                    {formatINR(totalMoveInEstimate)}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    setIsCalculatorOpen(true);
+                  }}
+                  className="min-h-[36px] inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-900 border border-forest-200 text-[11px] font-semibold transition-all press-scale"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-forest-700" />
+                  <span>Split with Flatmates</span>
+                </button>
               </div>
             </div>
           </div>

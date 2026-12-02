@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { InterestRequest } from '@prisma/client';
+import { maskEmailAddress } from '../../common/utils/privacy-mask.util';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import type {
@@ -40,10 +41,13 @@ export class InquiriesService {
   ): InquiryResponseDto {
     const isSender = inquiry.senderId === callerUserId;
     const isAccepted = inquiry.status === 'accepted';
-    // Contact phone is revealed to sender always, or to recipient after acceptance
+    // Contact phone & email are revealed to sender always, or to recipient after acceptance
     const revealedPhone = isSender || isAccepted
       ? inquiry.senderPhone
       : maskPhoneNumber(inquiry.senderPhone);
+    const revealedEmail = isSender || isAccepted
+      ? inquiry.senderEmail
+      : maskEmailAddress(inquiry.senderEmail);
 
     const targetType = inquiry.propertyId ? 'property' : 'flatmate';
     const targetTitle = inquiry.property?.title ?? inquiry.targetFlatmate?.occupation ?? undefined;
@@ -55,7 +59,7 @@ export class InquiriesService {
       targetFlatmateId: inquiry.targetFlatmateId,
       senderName: inquiry.senderName,
       senderPhone: revealedPhone,
-      senderEmail: inquiry.senderEmail,
+      senderEmail: revealedEmail,
       moveInDate: inquiry.moveInDate,
       message: inquiry.message,
       status: inquiry.status as InquiryStatus,
@@ -106,33 +110,28 @@ export class InquiriesService {
         });
       }
 
-      recipientId = property.ownerId;
-      targetTitle = property.title;
-
-      // Duplicate check for open inquiry
-      const existingInquiry = await this.prisma.interestRequest.findFirst({
-        where: {
-          senderId,
-          propertyId: dto.propertyId,
-          status: 'pending',
-        },
-      });
-
-      if (existingInquiry) {
-        throw new ConflictException({
-          code: ERROR_CODES.DUPLICATE_INQUIRY,
-          message: 'You already have a pending inquiry for this property. Please await the owner’s response.',
+      if (
+        property.status === 'rejected' ||
+        property.status === 'paused' ||
+        property.status === 'rented'
+      ) {
+        throw new BadRequestException({
+          code: ERROR_CODES.BAD_REQUEST,
+          message: 'Inquiries can only be sent for available listings.',
         });
       }
+
+      recipientId = property.ownerId;
+      targetTitle = property.title;
     } else if (dto.targetFlatmateId) {
       const flatmate = await this.prisma.flatmateProfile.findUnique({
         where: { id: dto.targetFlatmateId },
       });
 
-      if (!flatmate) {
+      if (!flatmate || !flatmate.isPublished || flatmate.discoveryHidden) {
         throw new NotFoundException({
           code: ERROR_CODES.FLATMATE_PROFILE_NOT_FOUND,
-          message: 'Target flatmate profile not found.',
+          message: 'Target flatmate profile not found or unavailable.',
         });
       }
 
@@ -145,24 +144,58 @@ export class InquiriesService {
 
       recipientId = flatmate.userId;
       targetTitle = flatmate.occupation;
+    }
 
-      const existingInquiry = await this.prisma.interestRequest.findFirst({
+    if (recipientId) {
+      const block = await this.prisma.userBlock.findFirst({
         where: {
-          senderId,
-          targetFlatmateId: dto.targetFlatmateId,
-          status: 'pending',
+          OR: [
+            { blockerId: senderId, blockedId: recipientId },
+            { blockerId: recipientId, blockedId: senderId },
+          ],
         },
+        select: { id: true },
       });
-
-      if (existingInquiry) {
-        throw new ConflictException({
-          code: ERROR_CODES.DUPLICATE_INQUIRY,
-          message: 'You already have a pending inquiry for this flatmate candidate.',
+      if (block) {
+        throw new ForbiddenException({
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'Cannot send an inquiry due to an active user block.',
         });
       }
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
+      if (dto.propertyId) {
+        const existingInquiry = await tx.interestRequest.findFirst({
+          where: {
+            senderId,
+            propertyId: dto.propertyId,
+            status: 'pending',
+          },
+        });
+        if (existingInquiry) {
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_INQUIRY,
+            message:
+              'You already have a pending inquiry for this property. Please await the owner’s response.',
+          });
+        }
+      } else if (dto.targetFlatmateId) {
+        const existingInquiry = await tx.interestRequest.findFirst({
+          where: {
+            senderId,
+            targetFlatmateId: dto.targetFlatmateId,
+            status: 'pending',
+          },
+        });
+        if (existingInquiry) {
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_INQUIRY,
+            message: 'You already have a pending inquiry for this flatmate candidate.',
+          });
+        }
+      }
+
       const inq = await tx.interestRequest.create({
         data: {
           senderId,
@@ -214,22 +247,25 @@ export class InquiriesService {
         });
       }
 
-      return inq;
-    });
+      await this.audit.record(
+        {
+          actorId: senderId,
+          actorRole: role,
+          eventType: 'inquiry.created',
+          entityType: 'interest_request',
+          entityId: inq.id,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            propertyId: inq.propertyId,
+            targetFlatmateId: inq.targetFlatmateId,
+          },
+        },
+        tx,
+      );
 
-    await this.audit.record({
-      actorId: senderId,
-      actorRole: role,
-      eventType: 'inquiry.created',
-      entityType: 'interest_request',
-      entityId: created.id,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: {
-        propertyId: created.propertyId,
-        targetFlatmateId: created.targetFlatmateId,
-      },
+      return inq;
     });
 
     return this.toView(created as InquiryWithRelations, senderId);
@@ -239,6 +275,7 @@ export class InquiriesService {
     const items = await this.prisma.interestRequest.findMany({
       where: { senderId },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       include: {
         property: { select: { title: true, ownerId: true } },
         targetFlatmate: { select: { userId: true, occupation: true } },
@@ -257,6 +294,7 @@ export class InquiriesService {
         ],
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       include: {
         property: { select: { title: true, ownerId: true } },
         targetFlatmate: { select: { userId: true, occupation: true } },
@@ -273,44 +311,48 @@ export class InquiriesService {
     dto: UpdateInquiryStatusDto,
     meta?: { ipAddress?: string | null; requestId?: string | null },
   ): Promise<InquiryResponseDto> {
-    const inquiry = await this.prisma.interestRequest.findUnique({
-      where: { id: inquiryId },
-      include: {
-        property: { select: { title: true, ownerId: true } },
-        targetFlatmate: { select: { userId: true, occupation: true } },
-      },
-    });
-
-    if (!inquiry) {
-      throw new NotFoundException({
-        code: ERROR_CODES.INQUIRY_NOT_FOUND,
-        message: 'Inquiry not found.',
-      });
-    }
-
-    // Only property owner or target flatmate can accept or decline
-    const isOwner = inquiry.property?.ownerId === userId;
-    const isTargetFlatmate = inquiry.targetFlatmate?.userId === userId;
-    const isAdmin = role === 'admin';
-
-    if (!isOwner && !isTargetFlatmate && !isAdmin) {
-      throw new ForbiddenException({
-        code: ERROR_CODES.FORBIDDEN,
-        message: 'You are not authorized to update this inquiry status.',
-      });
-    }
-
-    if (inquiry.status !== 'pending') {
-      throw new BadRequestException({
-        code: ERROR_CODES.BAD_REQUEST,
-        message: `Inquiry has already been ${inquiry.status} and cannot be modified further.`,
-      });
-    }
-
     const updated = await this.prisma.$transaction(async (tx) => {
-      const inq = await tx.interestRequest.update({
+      const inquiry = await tx.interestRequest.findUnique({
         where: { id: inquiryId },
+        include: {
+          property: { select: { title: true, ownerId: true } },
+          targetFlatmate: { select: { userId: true, occupation: true } },
+        },
+      });
+
+      if (!inquiry) {
+        throw new NotFoundException({
+          code: ERROR_CODES.INQUIRY_NOT_FOUND,
+          message: 'Inquiry not found.',
+        });
+      }
+
+      // Only property owner or target flatmate can accept or decline
+      const isOwner = inquiry.property?.ownerId === userId;
+      const isTargetFlatmate = inquiry.targetFlatmate?.userId === userId;
+      const isAdmin = role === 'admin';
+
+      if (!isOwner && !isTargetFlatmate && !isAdmin) {
+        throw new ForbiddenException({
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'You are not authorized to update this inquiry status.',
+        });
+      }
+
+      const claimed = await tx.interestRequest.updateMany({
+        where: { id: inquiryId, status: 'pending' },
         data: { status: dto.status },
+      });
+
+      if (claimed.count === 0) {
+        throw new BadRequestException({
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Inquiry has already been ${inquiry.status} and cannot be modified further.`,
+        });
+      }
+
+      const inq = await tx.interestRequest.findUniqueOrThrow({
+        where: { id: inquiryId },
         include: {
           property: { select: { title: true, ownerId: true } },
           targetFlatmate: { select: { userId: true, occupation: true } },
@@ -347,19 +389,22 @@ export class InquiriesService {
         },
       });
 
-      return inq;
-    });
+      await this.audit.record(
+        {
+          actorId: userId,
+          actorRole: role,
+          eventType: 'inquiry.status_updated',
+          entityType: 'interest_request',
+          entityId: inquiryId,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { newStatus: dto.status },
+        },
+        tx,
+      );
 
-    await this.audit.record({
-      actorId: userId,
-      actorRole: role,
-      eventType: 'inquiry.status_updated',
-      entityType: 'interest_request',
-      entityId: inquiryId,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { newStatus: dto.status },
+      return inq;
     });
 
     return this.toView(updated as InquiryWithRelations, userId);

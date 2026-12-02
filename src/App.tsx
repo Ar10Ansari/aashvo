@@ -1,15 +1,19 @@
 import React, { Suspense, lazy } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { Loader2, AlertCircle, X } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/layout/Navbar';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Hero } from './components/hero/Hero';
 import { TrustFeatures } from './components/features/TrustFeatures';
+import { SpatialShowcaseSection } from './components/showcase/SpatialShowcaseSection';
 import { DiscoverySection } from './components/discovery/DiscoverySection';
 import { OurFounders } from './components/about/OurFounders';
 import { Footer } from './components/layout/Footer';
 import { Toast } from './components/ui/Toast';
+import { ScrollProgressBar } from './components/motion/MotionPrimitives';
 
-// Route-level code splitting & dynamic imports for heavy interactive modals
+// Route-level code splitting & dynamic imports for interactive modals
 const PropertyDetailModal = lazy(() =>
   import('./components/property/PropertyDetailModal').then(m => ({ default: m.PropertyDetailModal }))
 );
@@ -43,14 +47,20 @@ const RentSplitCalculatorModal = lazy(() =>
 const SavedListingsModal = lazy(() =>
   import('./components/saved/SavedListingsModal').then(m => ({ default: m.SavedListingsModal }))
 );
-const MyActivityModal = lazy(() =>
-  import('./components/activity/MyActivityModal').then(m => ({ default: m.MyActivityModal }))
-);
 const OnboardingModal = lazy(() =>
   import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal }))
 );
 const MyProfileModal = lazy(() =>
   import('./components/profile/MyProfileModal').then(m => ({ default: m.MyProfileModal }))
+);
+const MyActivityModal = lazy(() =>
+  import('./components/activity/MyActivityModal').then(m => ({ default: m.MyActivityModal }))
+);
+const PropertyComparisonModal = lazy(() =>
+  import('./components/property/PropertyComparisonModal').then(m => ({ default: m.PropertyComparisonModal }))
+);
+const LegalInfoModal = lazy(() =>
+  import('./components/legal/LegalInfoModal').then(m => ({ default: m.LegalInfoModal }))
 );
 
 interface ModalFallbackProps {
@@ -68,15 +78,16 @@ const ModalLoadingFallback: React.FC<ModalFallbackProps> = ({ onClose }) => (
     <div className="relative flex flex-col items-center justify-center p-6 bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-xs w-full text-center">
       {onClose && (
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          className="absolute top-3 right-3 min-w-[44px] min-h-[44px] p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600"
           aria-label="Close loading dialog"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4 mx-auto" />
         </button>
       )}
-      <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mb-3" />
-      <p className="text-sm font-medium text-slate-700">Loading dialog...</p>
+      <Loader2 className="w-8 h-8 text-forest-700 animate-spin mb-3" />
+      <p className="text-sm font-medium text-slate-800">Loading dialog...</p>
       <span className="sr-only">Please wait while the dialog content is loaded</span>
     </div>
   </div>
@@ -123,23 +134,25 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
             <h3 id="modal-error-title" className="text-base font-semibold text-slate-900 mb-1">
               Unable to load dialog
             </h3>
-            <p id="modal-error-desc" className="text-xs text-slate-500 mb-5">
+            <p id="modal-error-desc" className="text-xs text-slate-600 mb-5">
               A network issue interrupted loading this window. Please check your connection and try again.
             </p>
             <div className="flex gap-2 justify-center">
               <button
+                type="button"
                 onClick={this.handleRetry}
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-forest-700 hover:bg-forest-800 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-forest-600"
               >
                 Try Again
               </button>
               {this.props.onClose && (
                 <button
+                  type="button"
                   onClick={() => {
                     this.setState({ hasError: false, error: null });
                     this.props.onClose!();
                   }}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400"
+                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400"
                 >
                   Close
                 </button>
@@ -155,6 +168,7 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
 
 const MainLayout: React.FC = () => {
   const {
+    properties,
     selectedProperty,
     setSelectedProperty,
     selectedFlatmate,
@@ -185,10 +199,19 @@ const MainLayout: React.FC = () => {
     setIsCalculatorOpen,
     isSavedOpen,
     setIsSavedOpen,
+    comparedPropertyIds,
+    toggleCompareProperty,
+    isCompareModalOpen,
+    setIsCompareModalOpen,
+    isLegalModalOpen,
+    setIsLegalModalOpen,
+    legalModalTab,
     reportingTarget,
     setReportingTarget,
     currentUser,
   } = useApp();
+
+  const comparedProperties = properties.filter((p) => (comparedPropertyIds || []).includes(p.id));
 
   const closeAllModals = () => {
     setSelectedProperty(null);
@@ -205,132 +228,161 @@ const MainLayout: React.FC = () => {
     setIsOnboardingOpen(false);
     setIsCalculatorOpen(false);
     setIsSavedOpen(false);
+    setIsCompareModalOpen(false);
+    setIsLegalModalOpen(false);
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F3ED] text-[#292D2A] flex flex-col font-sans selection:bg-sand-300 selection:text-forest-900">
-      {/* 1. Header with Aashvo wordmark, Find a place, Find a flatmate, List a property, Sign in, and Get started */}
+    <div className="min-h-[100dvh] bg-[#F5F3ED] text-[#292D2A] flex flex-col font-sans selection:bg-sand-300 selection:text-forest-900">
+      {/* Scroll Progress Hairline */}
+      <ScrollProgressBar />
+
+      {/* 1. Frosted Glass Header */}
       <Navbar />
 
       {/* Main Content Area */}
       <main className="flex-1">
-        {/* 2, 3, 4. Centered hero headline, supporting copy, functional search controls, and anchored architectural landscape */}
+        {/* 2. Above-the-Fold Hero Composition & 3D Perspective Architectural Landscape */}
         <Hero />
 
-        {/* 5. Transparent-cost and listing-freshness section */}
+        {/* 3. Transparent-cost, freshness badges, Rent Split & Rental Trust banner */}
         <TrustFeatures />
 
-        {/* 6, 7. Property discovery section & Flatmate discovery section */}
+        {/* 4. Interactive Lazy-Loaded 3D Architectural Living Showcase */}
+        <SpatialShowcaseSection />
+
+        {/* 5. Property & Flatmate Discovery Grid */}
         <DiscoverySection />
 
-        {/* 8. Our Founders Section */}
+        {/* 6. Our Founders & Mission Section */}
         <OurFounders />
       </main>
 
-      {/* 9. Property-provider CTA banner and complete useful footer */}
+      {/* 7. Property-provider CTA banner and complete interactive footer */}
       <Footer />
+
+      {/* 8. Persistent Mobile/Phone Thumb-Zone Navigation Dock */}
+      <MobileBottomNav />
 
       {/* Interactive Modals (Code-Split, Lazy-Loaded, with Accessible Fallback & Error Recovery) */}
       <ModalErrorBoundary onClose={closeAllModals}>
         <Suspense fallback={<ModalLoadingFallback onClose={closeAllModals} />}>
-        {selectedProperty && (
-          <PropertyDetailModal
-            property={selectedProperty}
-            onClose={() => setSelectedProperty(null)}
-          />
-        )}
+          {selectedProperty && (
+            <PropertyDetailModal
+              property={selectedProperty}
+              onClose={() => setSelectedProperty(null)}
+            />
+          )}
 
-        {selectedFlatmate && (
-          <FlatmateDetailModal
-            flatmate={selectedFlatmate}
-            onClose={() => setSelectedFlatmate(null)}
-          />
-        )}
+          {selectedFlatmate && (
+            <FlatmateDetailModal
+              flatmate={selectedFlatmate}
+              onClose={() => setSelectedFlatmate(null)}
+            />
+          )}
 
-        {isListPropertyOpen && (
-          <ListPropertyModal
-            onClose={() => setIsListPropertyOpen(false)}
-          />
-        )}
+          {isListPropertyOpen && (
+            <ListPropertyModal
+              onClose={() => setIsListPropertyOpen(false)}
+            />
+          )}
 
-        {isAdminOpen && (
-          <AdminModerationModal
-            onClose={() => setIsAdminOpen(false)}
-          />
-        )}
+          {isAdminOpen && (
+            <AdminModerationModal
+              onClose={() => setIsAdminOpen(false)}
+            />
+          )}
 
-        {isAuthOpen && (
-          <AuthModal
-            onClose={() => setIsAuthOpen(false)}
-          />
-        )}
+          {isAuthOpen && (
+            <AuthModal
+              onClose={() => setIsAuthOpen(false)}
+            />
+          )}
 
-        {isHelpOpen && (
-          <HelpCenterModal
-            onClose={() => setIsHelpOpen(false)}
-          />
-        )}
+          {isHelpOpen && (
+            <HelpCenterModal
+              onClose={() => setIsHelpOpen(false)}
+            />
+          )}
 
-        {reportingTarget && (
-          <ReportModal
-            target={reportingTarget}
-            onClose={() => setReportingTarget(null)}
-          />
-        )}
+          {reportingTarget && (
+            <ReportModal
+              target={reportingTarget}
+              onClose={() => setReportingTarget(null)}
+            />
+          )}
 
-        {isRentalTrustOpen && (
-          <RentalTrustModal
-            isOpen={isRentalTrustOpen}
-            onClose={() => setIsRentalTrustOpen(false)}
-            currentUser={currentUser}
-          />
-        )}
+          {isRentalTrustOpen && (
+            <RentalTrustModal
+              isOpen={isRentalTrustOpen}
+              onClose={() => setIsRentalTrustOpen(false)}
+              currentUser={currentUser}
+            />
+          )}
 
-        {isConnectOpen && (
-          <ConnectModal
-            isOpen={isConnectOpen}
-            onClose={() => setIsConnectOpen(false)}
-            initialTab={connectInitialTab}
-          />
-        )}
+          {isConnectOpen && (
+            <ConnectModal
+              isOpen={isConnectOpen}
+              onClose={() => setIsConnectOpen(false)}
+              initialTab={connectInitialTab}
+            />
+          )}
 
-        {isMyActivityOpen && (
-          <MyActivityModal
-            isOpen={isMyActivityOpen}
-            onClose={() => setIsMyActivityOpen(false)}
-            initialTab={myActivityInitialTab}
-          />
-        )}
+          {isMyActivityOpen && (
+            <MyActivityModal
+              isOpen={isMyActivityOpen}
+              onClose={() => setIsMyActivityOpen(false)}
+              initialTab={myActivityInitialTab}
+            />
+          )}
 
-        {isMyProfileOpen && (
-          <MyProfileModal
-            isOpen={isMyProfileOpen}
-            onClose={() => setIsMyProfileOpen(false)}
-            onOpenOnboarding={(step) => openOnboardingModal(step)}
-          />
-        )}
+          {isMyProfileOpen && (
+            <MyProfileModal
+              isOpen={isMyProfileOpen}
+              onClose={() => setIsMyProfileOpen(false)}
+              onOpenOnboarding={(step) => openOnboardingModal(step)}
+            />
+          )}
 
-        {isOnboardingOpen && (
-          <OnboardingModal
-            isOpen={isOnboardingOpen}
-            onClose={() => setIsOnboardingOpen(false)}
-            initialStep={onboardingInitialStep}
-          />
-        )}
+          {isOnboardingOpen && (
+            <OnboardingModal
+              isOpen={isOnboardingOpen}
+              onClose={() => setIsOnboardingOpen(false)}
+              initialStep={onboardingInitialStep}
+            />
+          )}
 
-        {isCalculatorOpen && (
-          <RentSplitCalculatorModal
-            isOpen={isCalculatorOpen}
-            onClose={() => setIsCalculatorOpen(false)}
-          />
-        )}
+          {isCalculatorOpen && (
+            <RentSplitCalculatorModal
+              isOpen={isCalculatorOpen}
+              onClose={() => setIsCalculatorOpen(false)}
+            />
+          )}
 
-        {isSavedOpen && (
-          <SavedListingsModal
-            isOpen={isSavedOpen}
-            onClose={() => setIsSavedOpen(false)}
-          />
-        )}
+          {isSavedOpen && (
+            <SavedListingsModal
+              isOpen={isSavedOpen}
+              onClose={() => setIsSavedOpen(false)}
+            />
+          )}
+
+          {isCompareModalOpen && (
+            <PropertyComparisonModal
+              isOpen={isCompareModalOpen}
+              properties={comparedProperties}
+              onClose={() => setIsCompareModalOpen(false)}
+              onRemoveProperty={toggleCompareProperty}
+              onSelectProperty={(p) => setSelectedProperty(p)}
+            />
+          )}
+
+          {isLegalModalOpen && (
+            <LegalInfoModal
+              isOpen={isLegalModalOpen}
+              onClose={() => setIsLegalModalOpen(false)}
+              initialTab={legalModalTab}
+            />
+          )}
         </Suspense>
       </ModalErrorBoundary>
 
@@ -342,9 +394,11 @@ const MainLayout: React.FC = () => {
 
 export function App() {
   return (
-    <AppProvider>
-      <MainLayout />
-    </AppProvider>
+    <MotionConfig reducedMotion="user">
+      <AppProvider>
+        <MainLayout />
+      </AppProvider>
+    </MotionConfig>
   );
 }
 

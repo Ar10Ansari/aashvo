@@ -25,6 +25,7 @@ import {
   ReportUserBodyDto,
   ReportUserDto,
   SendConnectMessageDto,
+  UnmatchDto,
   UpdateIntentionsDto,
   UpdateMatchingPreferencesDto,
   UpdateVisibilityDto,
@@ -120,9 +121,9 @@ export class ConnectController {
   async unmatch(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('reason') reason?: string,
+    @Body() dto?: UnmatchDto,
   ) {
-    return this.connectService.unmatch(user.id, id, reason);
+    return this.connectService.unmatch(user.id, id, dto?.reason);
   }
 
   @Get('matches/:id')

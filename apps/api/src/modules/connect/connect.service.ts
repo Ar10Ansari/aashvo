@@ -29,6 +29,8 @@ import { AuditService } from '../audit/audit.module';
 import {
   toContractFoodHabit,
   toContractSleepRoutine,
+  toPrismaFoodHabit,
+  toPrismaSleepRoutine,
 } from '../flatmates/flatmates.service';
 import type {
   BlockUserDto,
@@ -487,10 +489,10 @@ export class ConnectService {
       where.furnishing = query.furnishing as any;
     }
     if (query.foodHabit) {
-      where.foodHabit = query.foodHabit as any;
+      where.foodHabit = toPrismaFoodHabit(query.foodHabit);
     }
     if (query.sleepRoutine) {
-      where.sleepRoutine = query.sleepRoutine as any;
+      where.sleepRoutine = toPrismaSleepRoutine(query.sleepRoutine);
     }
     if (query.cleanliness) {
       where.cleanliness = query.cleanliness as any;
@@ -501,6 +503,17 @@ export class ConnectService {
     if (query.smoking) {
       where.smoking = { equals: query.smoking, mode: 'insensitive' };
     }
+
+    const limit = query.limit ? Math.min(query.limit, 50) : 10;
+    const offset = query.offset || 0;
+    const fetchTake = Math.min(Math.max((limit + offset) * 4, 200), 500);
+
+    const prismaOrderBy: Prisma.FlatmateProfileOrderByWithRelationInput[] =
+      query.sortBy === 'budget_asc'
+        ? [{ budgetMax: 'asc' }, { updatedAt: 'desc' }]
+        : query.sortBy === 'budget_desc'
+          ? [{ budgetMax: 'desc' }, { updatedAt: 'desc' }]
+          : [{ updatedAt: 'desc' }, { createdAt: 'desc' }];
 
     const candidateProfiles = await this.prisma.flatmateProfile.findMany({
       where,
@@ -514,7 +527,8 @@ export class ConnectService {
           },
         },
       },
-      take: 100,
+      orderBy: prismaOrderBy,
+      take: fetchTake,
     });
 
     // 5. Build caller compatibility input only if caller possesses an active, published profile
@@ -640,18 +654,20 @@ export class ConnectService {
       };
     });
 
+    const updatedAtByUser = new Map(candidateProfiles.map((p) => [p.userId, p.updatedAt.getTime()]));
+
     // 6. Sorting
     if (query.sortBy === 'budget_asc') {
       results.sort((a, b) => a.budgetMax - b.budgetMax);
     } else if (query.sortBy === 'budget_desc') {
       results.sort((a, b) => b.budgetMax - a.budgetMax);
+    } else if (query.sortBy === 'recent') {
+      results.sort((a, b) => (updatedAtByUser.get(b.userId) ?? 0) - (updatedAtByUser.get(a.userId) ?? 0));
     } else {
       // Default: sort by compatibility descending
       results.sort((a, b) => b.compatibility.overallScore - a.compatibility.overallScore);
     }
 
-    const limit = query.limit ? Math.min(query.limit, 50) : 10;
-    const offset = query.offset || 0;
     return results.slice(offset, offset + limit);
   }
 
@@ -786,15 +802,24 @@ export class ConnectService {
       });
     }
 
-    // Verify target exists and is active
+    // Verify target exists, is active, and its flatmate profile is visible & adult
     const target = await this.prisma.profile.findUnique({
       where: { id: targetUserId },
       include: {
+        flatmateProfile: true,
         user: { select: { accountStatus: true, deletedAt: true } },
       },
     });
 
-    if (!target || target.user.accountStatus !== 'active' || target.user.deletedAt) {
+    if (
+      !target ||
+      target.user.accountStatus !== 'active' ||
+      target.user.deletedAt ||
+      (target.flatmateProfile &&
+        (target.flatmateProfile.age < 18 ||
+          !target.flatmateProfile.isPublished ||
+          target.flatmateProfile.discoveryHidden))
+    ) {
       throw new NotFoundException({
         code: ERROR_CODES.NOT_FOUND,
         message: 'Target user profile is unavailable or inactive.',
@@ -898,6 +923,18 @@ export class ConnectService {
           ],
         });
 
+        await this.audit.record(
+          {
+            actorId: callerId,
+            entityType: 'flatmate_match',
+            entityId: match.id,
+            eventType: 'flatmate_match_created',
+            outcome: 'success',
+            metadata: { partnerId: targetUserId },
+          },
+          tx,
+        );
+
         return { matched: true, matchId: match.id };
       }
 
@@ -905,15 +942,6 @@ export class ConnectService {
     });
 
     if (result.matched && result.matchId) {
-      await this.audit.record({
-        actorId: callerId,
-        entityType: 'flatmate_match',
-        entityId: result.matchId,
-        eventType: 'flatmate_match_created',
-        outcome: 'success',
-        metadata: { partnerId: targetUserId },
-      });
-
       const matchItem = await this.getMatchById(callerId, result.matchId);
       return {
         success: true,
@@ -934,23 +962,23 @@ export class ConnectService {
    * Reverts the most recent swipe action made by the caller.
    */
   async undo(callerId: string): Promise<ConnectUndoResponse> {
-    const lastInterest = await this.prisma.flatmateInterest.findFirst({
-      where: { senderId: callerId },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!lastInterest) {
-      throw new BadRequestException({
-        code: ERROR_CODES.VALIDATION_FAILED,
-        message: 'No recent swipe action available to undo.',
+    return this.prisma.$transaction(async (tx) => {
+      const lastInterest = await tx.flatmateInterest.findFirst({
+        where: { senderId: callerId },
+        orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
       });
-    }
 
-    const targetUserId = lastInterest.targetUserId;
-    const previousAction =
-      lastInterest.interestType === FlatmateInterestType.like ? 'like' : 'pass';
+      if (!lastInterest) {
+        throw new BadRequestException({
+          code: ERROR_CODES.VALIDATION_FAILED,
+          message: 'No recent swipe action available to undo.',
+        });
+      }
 
-    await this.prisma.$transaction(async (tx) => {
+      const targetUserId = lastInterest.targetUserId;
+      const previousAction =
+        lastInterest.interestType === FlatmateInterestType.like ? 'like' : 'pass';
+
       // 1. Delete interest record
       await tx.flatmateInterest.delete({
         where: { id: lastInterest.id },
@@ -970,12 +998,112 @@ export class ConnectService {
           },
         });
       }
+
+      await this.audit.record(
+        {
+          actorId: callerId,
+          entityType: 'flatmate_interest',
+          entityId: lastInterest.id,
+          eventType: 'flatmate_interest.undone',
+          outcome: 'success',
+          metadata: { targetUserId, previousAction },
+        },
+        tx,
+      );
+
+      return {
+        success: true,
+        undoneTargetUserId: targetUserId,
+        previousAction,
+      };
     });
+  }
+
+  private toCompatibilityInput(flatmate: {
+    country?: string | null;
+    state?: string | null;
+    city: string;
+    targetLocalities: string[];
+    budgetMin: Prisma.Decimal | number | null;
+    budgetMax: Prisma.Decimal | number;
+    moveInDate: string | null;
+    moveInFlexible: boolean;
+    foodHabit: string;
+    sleepRoutine: string;
+    cleanliness: string;
+    smoking: string;
+    drinking: string | null;
+    petFriendly: boolean;
+    socialLifestyle: string | null;
+    wfhHabits: string | null;
+    interests: string[];
+  }): CandidateCompatibilityInput {
+    return {
+      country: flatmate.country,
+      state: flatmate.state,
+      city: flatmate.city,
+      targetLocalities: flatmate.targetLocalities,
+      budgetMin: flatmate.budgetMin ? Number(flatmate.budgetMin) : 0,
+      budgetMax: Number(flatmate.budgetMax),
+      moveInDate: flatmate.moveInDate,
+      moveInFlexible: flatmate.moveInFlexible,
+      foodHabit: flatmate.foodHabit,
+      sleepRoutine: flatmate.sleepRoutine,
+      cleanliness: flatmate.cleanliness,
+      smoking: flatmate.smoking,
+      drinking: flatmate.drinking,
+      petFriendly: flatmate.petFriendly,
+      socialLifestyle: flatmate.socialLifestyle,
+      wfhHabits: flatmate.wfhHabits,
+      interests: flatmate.interests,
+    };
+  }
+
+  private buildMatchItem(
+    match: any,
+    callerId: string,
+    callerFlatmate: any | null,
+    customWeights?: Partial<MatchingWeightsConfig>,
+  ): ConnectMatchItem {
+    const isUser1 = match.user1Id === callerId;
+    const partnerProfile = isUser1 ? match.user2 : match.user1;
+    const partnerFlatmate = partnerProfile.flatmateProfile;
+    const lastMsg = match.messages[0];
+
+    const compatibilityScore =
+      callerFlatmate && partnerFlatmate
+        ? computeDetailedCompatibility(
+            this.toCompatibilityInput(callerFlatmate),
+            this.toCompatibilityInput(partnerFlatmate),
+            customWeights,
+          ).overallScore
+        : 0;
 
     return {
-      success: true,
-      undoneTargetUserId: targetUserId,
-      previousAction,
+      id: match.id,
+      status: match.status as ConnectMatchItem['status'],
+      matchedAt: match.matchedAt.toISOString(),
+      lastInteractionAt: match.lastInteractionAt.toISOString(),
+      partner: {
+        userId: partnerProfile.id,
+        displayName: partnerProfile.fullName ? partnerProfile.fullName.split(' ')[0] : 'Flatmate',
+        avatarUrl: partnerProfile.avatarUrl,
+        city: partnerFlatmate?.city ?? 'Unknown',
+        locality: partnerFlatmate?.targetLocalities?.[0],
+        occupation: partnerFlatmate?.occupation ?? 'Professional',
+        budgetMax: Number(partnerFlatmate?.budgetMax ?? 0),
+        verified: Boolean(partnerFlatmate?.verified || partnerProfile.idVerified),
+        compatibilityScore,
+      },
+      lastMessage: lastMsg
+        ? {
+            id: lastMsg.id,
+            senderId: lastMsg.senderId,
+            content: lastMsg.content,
+            createdAt: lastMsg.createdAt.toISOString(),
+            read: Boolean(lastMsg.readAt || lastMsg.senderId === callerId),
+          }
+        : undefined,
     };
   }
 
@@ -983,32 +1111,25 @@ export class ConnectService {
    * Retrieves all active mutual matches for the caller.
    */
   async getMatches(callerId: string): Promise<ConnectMatchItem[]> {
-    const matches = await this.prisma.flatmateMatch.findMany({
-      where: {
-        OR: [{ user1Id: callerId }, { user2Id: callerId }],
-        status: FlatmateMatchStatus.active,
-      },
-      include: {
-        user1: {
-          include: {
-            flatmateProfile: true,
+    const [matches, callerFlatmate, pref, blocksInitiated, blocksReceived] = await Promise.all([
+      this.prisma.flatmateMatch.findMany({
+        where: {
+          OR: [{ user1Id: callerId }, { user2Id: callerId }],
+          status: FlatmateMatchStatus.active,
+        },
+        include: {
+          user1: { include: { flatmateProfile: true } },
+          user2: { include: { flatmateProfile: true } },
+          messages: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
           },
         },
-        user2: {
-          include: {
-            flatmateProfile: true,
-          },
-        },
-        messages: {
-          orderBy: { createdAt: 'desc' },
-          take: 1,
-        },
-      },
-      orderBy: { lastInteractionAt: 'desc' },
-    });
-
-    // Filter out any matches with blocked users
-    const [blocksInitiated, blocksReceived] = await Promise.all([
+        orderBy: { lastInteractionAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.flatmateProfile.findUnique({ where: { userId: callerId } }),
+      this.prisma.userMatchingPreference.findUnique({ where: { userId: callerId } }),
       this.prisma.userBlock.findMany({
         where: { blockerId: callerId },
         select: { blockedId: true },
@@ -1018,6 +1139,19 @@ export class ConnectService {
         select: { blockerId: true },
       }),
     ]);
+
+    const customWeights = pref
+      ? {
+          budget: pref.budgetWeight,
+          location: pref.locationWeight,
+          lifestyle: pref.lifestyleWeight,
+          food: pref.foodWeight,
+          sleep: pref.sleepWeight,
+          moveIn: pref.moveInWeight,
+          interests: pref.interestsWeight,
+        }
+      : undefined;
+
     const blockedIds = new Set([
       ...blocksInitiated.map((b) => b.blockedId),
       ...blocksReceived.map((b) => b.blockerId),
@@ -1028,40 +1162,9 @@ export class ConnectService {
       return !blockedIds.has(partnerId);
     });
 
-    return activeMatches.map((m) => {
-      const isUser1 = m.user1Id === callerId;
-      const partnerProfile = isUser1 ? m.user2 : m.user1;
-      const partnerFlatmate = partnerProfile.flatmateProfile;
-
-      const lastMsg = m.messages[0];
-
-      return {
-        id: m.id,
-        status: m.status as ConnectMatchItem['status'],
-        matchedAt: m.matchedAt.toISOString(),
-        lastInteractionAt: m.lastInteractionAt.toISOString(),
-        partner: {
-          userId: partnerProfile.id,
-          displayName: partnerProfile.fullName ? partnerProfile.fullName.split(' ')[0] : 'Flatmate',
-          avatarUrl: partnerProfile.avatarUrl,
-          city: partnerFlatmate?.city ?? 'Gurugram',
-          locality: partnerFlatmate?.targetLocalities?.[0],
-          occupation: partnerFlatmate?.occupation ?? 'Professional',
-          budgetMax: Number(partnerFlatmate?.budgetMax ?? 15000),
-          verified: Boolean(partnerFlatmate?.verified || partnerProfile.idVerified),
-          compatibilityScore: 85,
-        },
-        lastMessage: lastMsg
-          ? {
-              id: lastMsg.id,
-              senderId: lastMsg.senderId,
-              content: lastMsg.content,
-              createdAt: lastMsg.createdAt.toISOString(),
-              read: Boolean(lastMsg.readAt || lastMsg.senderId === callerId),
-            }
-          : undefined,
-      };
-    });
+    return activeMatches.map((m) =>
+      this.buildMatchItem(m, callerId, callerFlatmate, customWeights),
+    );
   }
 
   /**
@@ -1094,37 +1197,41 @@ export class ConnectService {
       });
     }
 
-    const isUser1 = match.user1Id === callerId;
-    const partnerProfile = isUser1 ? match.user2 : match.user1;
-    const partnerFlatmate = partnerProfile.flatmateProfile;
-    const lastMsg = match.messages[0];
+    const partnerId = match.user1Id === callerId ? match.user2Id : match.user1Id;
+    const [block, callerFlatmate, pref] = await Promise.all([
+      this.prisma.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: callerId, blockedId: partnerId },
+            { blockerId: partnerId, blockedId: callerId },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.prisma.flatmateProfile.findUnique({ where: { userId: callerId } }),
+      this.prisma.userMatchingPreference.findUnique({ where: { userId: callerId } }),
+    ]);
 
-    return {
-      id: match.id,
-      status: match.status as ConnectMatchItem['status'],
-      matchedAt: match.matchedAt.toISOString(),
-      lastInteractionAt: match.lastInteractionAt.toISOString(),
-      partner: {
-        userId: partnerProfile.id,
-        displayName: partnerProfile.fullName ? partnerProfile.fullName.split(' ')[0] : 'Flatmate',
-        avatarUrl: partnerProfile.avatarUrl,
-        city: partnerFlatmate?.city ?? 'Gurugram',
-        locality: partnerFlatmate?.targetLocalities?.[0],
-        occupation: partnerFlatmate?.occupation ?? 'Professional',
-        budgetMax: Number(partnerFlatmate?.budgetMax ?? 15000),
-        verified: Boolean(partnerFlatmate?.verified || partnerProfile.idVerified),
-        compatibilityScore: 85,
-      },
-      lastMessage: lastMsg
-        ? {
-            id: lastMsg.id,
-            senderId: lastMsg.senderId,
-            content: lastMsg.content,
-            createdAt: lastMsg.createdAt.toISOString(),
-            read: Boolean(lastMsg.readAt || lastMsg.senderId === callerId),
-          }
-        : undefined,
-    };
+    if (block) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Cannot access match due to block restrictions.',
+      });
+    }
+
+    const customWeights = pref
+      ? {
+          budget: pref.budgetWeight,
+          location: pref.locationWeight,
+          lifestyle: pref.lifestyleWeight,
+          food: pref.foodWeight,
+          sleep: pref.sleepWeight,
+          moveIn: pref.moveInWeight,
+          interests: pref.interestsWeight,
+        }
+      : undefined;
+
+    return this.buildMatchItem(match, callerId, callerFlatmate, customWeights);
   }
 
   /**
@@ -1150,7 +1257,7 @@ export class ConnectService {
       });
     }
 
-    // Mark partner's unread messages as read
+    // Mark partner's unread messages as read and fetch the latest 100 chronologically
     await this.prisma.matchMessage.updateMany({
       where: {
         matchId,
@@ -1162,11 +1269,12 @@ export class ConnectService {
       },
     });
 
-    const messages = await this.prisma.matchMessage.findMany({
+    const recentDesc = await this.prisma.matchMessage.findMany({
       where: { matchId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
       take: 100,
     });
+    const messages = recentDesc.reverse();
 
     return messages.map((m) => ({
       id: m.id,
@@ -1280,6 +1388,17 @@ export class ConnectService {
       });
     }
 
+    const targetProfile = await this.prisma.profile.findUnique({
+      where: { id: targetUserId },
+      select: { id: true },
+    });
+    if (!targetProfile) {
+      throw new NotFoundException({
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Target user not found.',
+      });
+    }
+
     await this.prisma.$transaction(async (tx) => {
       // 1. Create block record
       await tx.userBlock.upsert({
@@ -1310,15 +1429,18 @@ export class ConnectService {
           status: FlatmateMatchStatus.blocked,
         },
       });
-    });
 
-    await this.audit.record({
-      actorId: callerId,
-      entityType: 'user_block',
-      entityId: targetUserId,
-      eventType: 'user_blocked',
-      outcome: 'success',
-      metadata: { reason: dto.reason },
+      await this.audit.record(
+        {
+          actorId: callerId,
+          entityType: 'user_block',
+          entityId: targetUserId,
+          eventType: 'user_blocked',
+          outcome: 'success',
+          metadata: { reason: dto.reason },
+        },
+        tx,
+      );
     });
 
     return { success: true };
@@ -1332,6 +1454,17 @@ export class ConnectService {
       throw new BadRequestException({
         code: ERROR_CODES.VALIDATION_FAILED,
         message: 'You cannot report yourself.',
+      });
+    }
+
+    const targetProfile = await this.prisma.profile.findUnique({
+      where: { id: targetUserId },
+      select: { id: true },
+    });
+    if (!targetProfile) {
+      throw new NotFoundException({
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Target user not found.',
       });
     }
 
@@ -1360,15 +1493,18 @@ export class ConnectService {
           status: 'pending',
         },
       });
-    });
 
-    await this.audit.record({
-      actorId: callerId,
-      entityType: 'user_report',
-      entityId: targetUserId,
-      eventType: 'user_reported',
-      outcome: 'success',
-      metadata: { reason: dto.reason },
+      await this.audit.record(
+        {
+          actorId: callerId,
+          entityType: 'user_report',
+          entityId: targetUserId,
+          eventType: 'user_reported',
+          outcome: 'success',
+          metadata: { reason: dto.reason },
+        },
+        tx,
+      );
     });
 
     return { success: true };
@@ -1421,21 +1557,28 @@ export class ConnectService {
 
     const hasRoom = intentions.includes('has_room');
 
-    const updated = await this.prisma.flatmateProfile.update({
-      where: { userId: callerId },
-      data: {
-        intentions: intentions as any,
-        hasRoom,
-      },
-    });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const next = await tx.flatmateProfile.update({
+        where: { userId: callerId },
+        data: {
+          intentions: intentions as any,
+          hasRoom,
+        },
+      });
 
-    await this.audit.record({
-      actorId: callerId,
-      entityType: 'flatmate_profile',
-      entityId: flatmate.id,
-      eventType: 'connect_intentions_updated',
-      outcome: 'success',
-      metadata: { intentions, hasRoom },
+      await this.audit.record(
+        {
+          actorId: callerId,
+          entityType: 'flatmate_profile',
+          entityId: flatmate.id,
+          eventType: 'connect_intentions_updated',
+          outcome: 'success',
+          metadata: { intentions, hasRoom },
+        },
+        tx,
+      );
+
+      return next;
     });
 
     return {
@@ -1449,29 +1592,48 @@ export class ConnectService {
    * Retrieves all incoming likes received by the caller.
    */
   async getIncomingLikes(callerId: string): Promise<ConnectLikeItem[]> {
-    const likes = await this.prisma.flatmateInterest.findMany({
-      where: {
-        targetUserId: callerId,
-        interestType: FlatmateInterestType.like,
-      },
-      include: {
-        sender: {
-          include: {
-            flatmateProfile: true,
+    const [likes, blocks] = await Promise.all([
+      this.prisma.flatmateInterest.findMany({
+        where: {
+          targetUserId: callerId,
+          interestType: FlatmateInterestType.like,
+        },
+        include: {
+          sender: {
+            include: {
+              flatmateProfile: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.userBlock.findMany({
+        where: {
+          OR: [{ blockerId: callerId }, { blockedId: callerId }],
+        },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ]);
+
+    const blockedIds = new Set(
+      blocks.map((b) => (b.blockerId === callerId ? b.blockedId : b.blockerId)),
+    );
 
     return likes
-      .filter((l) => l.sender.flatmateProfile && l.sender.flatmateProfile.isPublished)
+      .filter(
+        (l) =>
+          !blockedIds.has(l.senderId) &&
+          l.sender.flatmateProfile &&
+          l.sender.flatmateProfile.isPublished &&
+          !l.sender.flatmateProfile.discoveryHidden,
+      )
       .map((l) => ({
         id: l.id,
         userId: l.senderId,
         displayName: l.sender.fullName.split(' ')[0],
         avatarUrl: l.sender.avatarUrl,
-        city: l.sender.flatmateProfile?.city || 'Gurugram',
+        city: l.sender.flatmateProfile?.city || 'Unknown',
         occupation: l.sender.flatmateProfile?.occupation || 'Flatmate',
         budgetMax: Number(l.sender.flatmateProfile?.budgetMax || 0),
         createdAt: l.createdAt.toISOString(),
@@ -1482,29 +1644,47 @@ export class ConnectService {
    * Retrieves all outgoing likes sent by the caller.
    */
   async getOutgoingLikes(callerId: string): Promise<ConnectLikeItem[]> {
-    const likes = await this.prisma.flatmateInterest.findMany({
-      where: {
-        senderId: callerId,
-        interestType: FlatmateInterestType.like,
-      },
-      include: {
-        targetUser: {
-          include: {
-            flatmateProfile: true,
+    const [likes, blocks] = await Promise.all([
+      this.prisma.flatmateInterest.findMany({
+        where: {
+          senderId: callerId,
+          interestType: FlatmateInterestType.like,
+        },
+        include: {
+          targetUser: {
+            include: {
+              flatmateProfile: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.userBlock.findMany({
+        where: {
+          OR: [{ blockerId: callerId }, { blockedId: callerId }],
+        },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ]);
+
+    const blockedIds = new Set(
+      blocks.map((b) => (b.blockerId === callerId ? b.blockedId : b.blockerId)),
+    );
 
     return likes
-      .filter((l) => l.targetUser.flatmateProfile && l.targetUser.flatmateProfile.isPublished)
+      .filter(
+        (l) =>
+          !blockedIds.has(l.targetUserId) &&
+          l.targetUser.flatmateProfile &&
+          l.targetUser.flatmateProfile.isPublished,
+      )
       .map((l) => ({
         id: l.id,
         userId: l.targetUserId,
         displayName: l.targetUser.fullName.split(' ')[0],
         avatarUrl: l.targetUser.avatarUrl,
-        city: l.targetUser.flatmateProfile?.city || 'Gurugram',
+        city: l.targetUser.flatmateProfile?.city || 'Unknown',
         occupation: l.targetUser.flatmateProfile?.occupation || 'Flatmate',
         budgetMax: Number(l.targetUser.flatmateProfile?.budgetMax || 0),
         createdAt: l.createdAt.toISOString(),
@@ -1519,38 +1699,43 @@ export class ConnectService {
     matchId: string,
     reason?: string,
   ): Promise<{ success: boolean; matchId: string }> {
-    const match = await this.prisma.flatmateMatch.findUnique({
-      where: { id: matchId },
-    });
-
-    if (!match) {
-      throw new NotFoundException({
-        code: ERROR_CODES.NOT_FOUND,
-        message: 'Match not found.',
+    await this.prisma.$transaction(async (tx) => {
+      const match = await tx.flatmateMatch.findUnique({
+        where: { id: matchId },
       });
-    }
 
-    if (match.user1Id !== callerId && match.user2Id !== callerId) {
-      throw new ForbiddenException({
-        code: ERROR_CODES.FORBIDDEN,
-        message: 'You are not a participant in this mutual match.',
+      if (!match) {
+        throw new NotFoundException({
+          code: ERROR_CODES.NOT_FOUND,
+          message: 'Match not found.',
+        });
+      }
+
+      if (match.user1Id !== callerId && match.user2Id !== callerId) {
+        throw new ForbiddenException({
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'You are not a participant in this mutual match.',
+        });
+      }
+
+      await tx.flatmateMatch.update({
+        where: { id: matchId },
+        data: {
+          status: FlatmateMatchStatus.unmatched,
+        },
       });
-    }
 
-    await this.prisma.flatmateMatch.update({
-      where: { id: matchId },
-      data: {
-        status: FlatmateMatchStatus.unmatched,
-      },
-    });
-
-    await this.audit.record({
-      actorId: callerId,
-      eventType: 'flatmate_match.unmatched',
-      entityType: 'flatmate_match',
-      entityId: matchId,
-      outcome: 'success',
-      metadata: { reason },
+      await this.audit.record(
+        {
+          actorId: callerId,
+          entityType: 'flatmate_match',
+          entityId: matchId,
+          eventType: 'flatmate_match.unmatched',
+          outcome: 'success',
+          metadata: { reason },
+        },
+        tx,
+      );
     });
 
     return { success: true, matchId };

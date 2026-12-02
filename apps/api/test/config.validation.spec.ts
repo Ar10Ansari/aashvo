@@ -98,4 +98,42 @@ describe('Environment Configuration Validation', () => {
       ),
     ).toThrow(/TRUST_PROXY/);
   });
+
+  test('rejects mismatched RSA signing keypairs and insecure SameSite=None or non-TLS hosted DB URLs', () => {
+    const secondPair = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+
+    expect(() =>
+      validateEnv(
+        createValidBaseEnv({
+          JWT_SIGNING_PRIVATE_KEY: rsaPair.privateKey,
+          JWT_SIGNING_PUBLIC_KEY: secondPair.publicKey,
+        }),
+      ),
+    ).toThrow(/cryptographically match/i);
+
+    expect(() =>
+      validateEnv(
+        createValidBaseEnv({
+          COOKIE_SAME_SITE: 'none',
+          COOKIE_SECURE: 'false',
+        }),
+      ),
+    ).toThrow(/COOKIE_SAME_SITE.*COOKIE_SECURE|COOKIE_SECURE/i);
+
+    expect(() =>
+      validateEnv(
+        createValidBaseEnv({
+          NODE_ENV: 'production',
+          COOKIE_SECURE: 'true',
+          COOKIE_SAME_SITE: 'none',
+          ENABLE_SWAGGER: 'false',
+          DATABASE_URL: 'postgresql://user:strong_hosted_pw_999@ep-db.neon.tech:5432/aashvo',
+        }),
+      ),
+    ).toThrow(/TLS|ssl/i);
+  });
 });

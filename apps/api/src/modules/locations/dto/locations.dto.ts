@@ -1,6 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class GetCitiesQueryDto {
   @ApiPropertyOptional({
@@ -91,11 +101,12 @@ export class GetLandmarksQueryDto {
   @ApiPropertyOptional({ description: 'Filter landmarks by city (e.g. Gurugram, Delhi NCR, Bengaluru)', example: 'Delhi NCR' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   city?: string;
 
   @ApiPropertyOptional({ description: 'Filter landmarks by category', enum: ['university', 'office_park', 'metro_station'], example: 'university' })
   @IsOptional()
-  @IsString()
+  @IsIn(['university', 'office_park', 'metro_station'])
   category?: 'university' | 'office_park' | 'metro_station';
 
   @ApiPropertyOptional({ description: 'Search term for landmark name or locality', example: 'IIT' })
@@ -106,11 +117,17 @@ export class GetLandmarksQueryDto {
   @ApiPropertyOptional({ description: 'Latitude coordinate for distance computation', example: 28.4595 })
   @IsOptional()
   @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
   latitude?: number;
 
   @ApiPropertyOptional({ description: 'Longitude coordinate for distance computation', example: 77.0266 })
   @IsOptional()
   @Transform(({ value }) => (value !== undefined ? Number(value) : undefined))
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
   longitude?: number;
 }
 

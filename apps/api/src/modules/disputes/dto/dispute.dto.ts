@@ -7,13 +7,17 @@ import {
 } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsIn,
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateDisputeDto {
@@ -33,26 +37,37 @@ export class CreateDisputeDto {
 
   @ApiProperty({ example: 'Unwarranted painting deduction from security deposit' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(160)
   title!: string;
 
   @ApiProperty({ example: 'Landlord withheld Rs. 15,000 for painting despite move-in inspection showing scuffed walls.' })
   @IsString()
+  @MinLength(10)
+  @MaxLength(5000)
   description!: string;
 
   @ApiPropertyOptional({ type: [String], example: ['https://storage.aashvo.com/disputes/inspection_report.pdf'] })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(20)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
+  @MaxLength(1024, { each: true })
   evidenceUrls?: string[];
 }
 
 export class ResolveDisputeDto {
-  @ApiProperty({ enum: DISPUTE_STATUSES, example: 'resolved_tenant' })
-  @IsIn(DISPUTE_STATUSES)
+  @ApiProperty({
+    enum: ['under_review', 'resolved_landlord', 'resolved_tenant', 'dismissed'],
+    example: 'resolved_tenant',
+  })
+  @IsIn(['under_review', 'resolved_landlord', 'resolved_tenant', 'dismissed'])
   status!: DisputeStatus;
 
   @ApiProperty({ example: 'Based on move-in inspection evidence, the scuffed walls pre-existed. Full deposit refund ordered.' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(5000)
   resolutionSummary!: string;
 }
 

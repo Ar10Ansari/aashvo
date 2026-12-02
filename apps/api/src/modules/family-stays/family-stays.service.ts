@@ -10,6 +10,7 @@ import {
 } from '@aashvo/contracts';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { MealsOffered as PrismaMealsOffered, Prisma } from '@prisma/client';
+import { maskPublicAddress } from '../../common/utils/privacy-mask.util';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type {
   FamilyStayDetailDto,
@@ -141,7 +142,7 @@ export class FamilyStaysService {
       city: item.city,
       state: item.state,
       pincode: item.pincode,
-      addressShort: item.addressShort,
+      addressShort: maskPublicAddress(item.addressShort, item.locality, item.city),
       rentAmount: Number(item.rentAmount),
       depositAmount: Number(item.depositAmount),
       maintenanceCharge: Number(item.maintenanceCharge),

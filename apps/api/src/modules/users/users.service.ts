@@ -166,19 +166,23 @@ export class UsersService {
     });
   }
 
-  async recordFailedLogin(userId: string, currentAttempts: number): Promise<void> {
-    const nextAttempts = currentAttempts + 1;
-    const lockedUntil =
-      nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS
-        ? new Date(Date.now() + ACCOUNT_LOCKOUT_MS)
-        : null;
+  async recordFailedLogin(userId: string, _currentAttempts?: number): Promise<void> {
+    const lockUntil = new Date(Date.now() + ACCOUNT_LOCKOUT_MS);
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: {
+          failedLoginAttempts: { increment: 1 },
+        },
+        select: { failedLoginAttempts: true },
+      });
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        failedLoginAttempts: nextAttempts,
-        ...(lockedUntil ? { lockedUntil } : {}),
-      },
+      if (updated.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { lockedUntil: lockUntil },
+        });
+      }
     });
   }
 

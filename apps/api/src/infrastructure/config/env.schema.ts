@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 
 export const NODE_ENVS = ['development', 'test', 'staging', 'production'] as const;
@@ -56,6 +56,14 @@ function validateRsaPrivatePem(raw: string, ctx: z.RefinementCtx): string {
     const key = createPrivateKey(normalized);
     if (key.asymmetricKeyType !== 'rsa') {
       throw new Error('Expected RSA private key');
+    }
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (bits > 0 && bits < 2048) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'RSA private key must be at least 2048 bits',
+      });
+      return z.NEVER;
     }
   } catch {
     ctx.addIssue({
@@ -160,11 +168,68 @@ const rawEnvSchema = z
     AWS_S3_PRIVATE_BUCKET: z.string().trim().default('aashvo-private-vault'),
     AWS_ACCESS_KEY_ID: z.string().trim().optional(),
     AWS_SECRET_ACCESS_KEY: z.string().trim().optional(),
+    RESEND_API_KEY: z.string().trim().optional(),
+    MAIL_FROM: z.string().trim().default('Aashvo <no-reply@aashvo.in>'),
+    API_PUBLIC_BASE_URL: z.string().trim().optional(),
   })
   .superRefine((cfg, ctx) => {
+    // Cryptographically ensure public and private keys belong to the exact same RSA keypair
+    try {
+      const derivedPub = createPublicKey(createPrivateKey(cfg.JWT_SIGNING_PRIVATE_KEY)).export({
+        type: 'spki',
+        format: 'der',
+      });
+      const configuredPub = createPublicKey(cfg.JWT_SIGNING_PUBLIC_KEY).export({
+        type: 'spki',
+        format: 'der',
+      });
+      if (
+        derivedPub.length !== configuredPub.length ||
+        !timingSafeEqual(derivedPub, configuredPub)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['JWT_SIGNING_PUBLIC_KEY'],
+          message: 'must cryptographically match JWT_SIGNING_PRIVATE_KEY',
+        });
+      }
+    } catch {
+      // Handled by individual key transforms
+    }
+
+    // Modern browsers reject SameSite=None cookies without Secure=true
+    const effectiveCookieSecure =
+      cfg.COOKIE_SECURE !== undefined
+        ? cfg.COOKIE_SECURE
+        : cfg.NODE_ENV === 'production' || cfg.NODE_ENV === 'staging';
+    if (cfg.COOKIE_SAME_SITE === 'none' && !effectiveCookieSecure) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['COOKIE_SAME_SITE'],
+        message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true',
+      });
+    }
+
     const isHostedEnv = cfg.NODE_ENV === 'production' || cfg.NODE_ENV === 'staging';
     if (!isHostedEnv) {
       return;
+    }
+
+    // Hosted PostgreSQL targets should use TLS unless pointing strictly to local loopback
+    try {
+      const dbUrl = new URL(cfg.DATABASE_URL);
+      const isLoopback = dbUrl.hostname === 'localhost' || dbUrl.hostname === '127.0.0.1';
+      const sslMode = dbUrl.searchParams.get('sslmode');
+      const sslFlag = dbUrl.searchParams.get('ssl');
+      if (!isLoopback && sslMode !== 'require' && sslMode !== 'verify-full' && sslFlag !== 'true') {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['DATABASE_URL'],
+          message: 'hosted PostgreSQL connections must enforce TLS (?sslmode=require)',
+        });
+      }
+    } catch {
+      // Invalid URL caught above
     }
 
     if (cfg.STORAGE_PROVIDER === 'cloud') {

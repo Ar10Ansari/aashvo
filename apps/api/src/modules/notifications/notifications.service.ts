@@ -37,7 +37,8 @@ export class NotificationsService {
     userId: string,
     query?: GetNotificationsQueryDto,
   ): Promise<NotificationListResponseDto> {
-    const limit = Math.min(query?.limit ?? 20, 50);
+    const limit = Math.min(Math.max(query?.limit ?? 20, 1), 100);
+    const offset = Math.max(query?.offset ?? 0, 0);
 
     const [items, unreadCount, total] = await Promise.all([
       this.prisma.userNotification.findMany({
@@ -46,6 +47,7 @@ export class NotificationsService {
           ...(query?.unreadOnly ? { read: false } : {}),
         },
         orderBy: { createdAt: 'desc' },
+        skip: offset,
         take: limit,
       }),
       this.prisma.userNotification.count({

@@ -102,10 +102,10 @@ export class MediaAssetResponseDto {
 }
 
 export class PresignedDownloadResponseDto {
-  @ApiProperty({ description: 'Short-lived signed download URL (15 minutes TTL)' })
+  @ApiProperty({ description: 'Short-lived signed download URL (5 minutes TTL)' })
   downloadUrl!: string;
 
-  @ApiProperty({ example: 900 })
+  @ApiProperty({ example: 300 })
   expiresInSeconds!: number;
 }
 

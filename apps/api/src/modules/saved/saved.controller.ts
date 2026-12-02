@@ -6,16 +6,19 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
+import { SavedItemType as DBSavedItemType } from '@prisma/client';
 import {
   ApiBearerAuth,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import type { SavedItemType } from '@aashvo/contracts';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../users/users.types';
 import {
@@ -60,7 +63,7 @@ export class SavedController {
   @ApiResponse({ status: 200, description: 'Item removed successfully' })
   async deleteSavedItemByTypeAndTarget(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('itemType') itemType: string,
+    @Param('itemType', new ParseEnumPipe(DBSavedItemType)) itemType: SavedItemType,
     @Param('targetId', ParseUUIDPipe) targetId: string,
   ): Promise<{ success: boolean; message: string }> {
     return this.savedService.deleteSavedItemByTypeAndTarget(user.id, itemType, targetId);
@@ -84,7 +87,7 @@ export class SavedController {
   @ApiResponse({ status: 200, description: 'Saved status checked' })
   async checkSaved(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('itemType') itemType: string,
+    @Param('itemType', new ParseEnumPipe(DBSavedItemType)) itemType: SavedItemType,
     @Param('targetId', ParseUUIDPipe) targetId: string,
   ): Promise<{ isSaved: boolean; savedId?: string }> {
     return this.savedService.checkSaved(user.id, itemType, targetId);

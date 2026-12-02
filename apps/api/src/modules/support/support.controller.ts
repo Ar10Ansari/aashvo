@@ -19,6 +19,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import {
@@ -69,6 +70,7 @@ export class SupportController {
 
   @Public()
   @Post('reports')
+  @Throttle({ default: { limit: 10, ttl: 900000 } })
   @ApiOperation({ summary: 'Submit a safety or listing violation report (Public / Guest / Authenticated)' })
   @ApiResponse({ status: 201, description: 'Safety report submitted successfully' })
   async submitSafetyReport(
@@ -124,6 +126,7 @@ export class SupportController {
   }
 
   @Patch(':id/status')
+  @Roles('admin')
   @ApiBearerAuth('BearerAuth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update ticket resolution status or assignment (Admin/Staff only)' })
@@ -150,6 +153,7 @@ export class SafetyReportsController {
 
   @Public()
   @Post()
+  @Throttle({ default: { limit: 10, ttl: 900000 } })
   @ApiOperation({ summary: 'Submit a safety or listing violation report (Canonical route)' })
   @ApiResponse({ status: 201, description: 'Safety report submitted successfully' })
   async submitReport(

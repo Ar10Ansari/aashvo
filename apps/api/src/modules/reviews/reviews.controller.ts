@@ -18,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import {
@@ -71,6 +72,7 @@ export class ReviewsController {
   }
 
   @Patch(':id/moderate')
+  @Roles('admin')
   @ApiBearerAuth('BearerAuth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Moderate or flag a review (Admin only)' })

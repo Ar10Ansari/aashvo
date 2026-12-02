@@ -16,48 +16,64 @@ export class SavedService {
   constructor(private readonly prisma: PrismaService) {}
 
   async saveItem(userId: string, dto: CreateSavedItemDto): Promise<SavedItemResponseDto> {
-    // 1. Prevent saving one's own profile or property
+    // 1. Prevent saving one's own profile ID directly
     if (dto.targetId === userId) {
       throw new BadRequestException('You cannot save your own profile to shortlists.');
     }
 
-    // 2. Block verification
-    const block = await this.prisma.userBlock.findFirst({
-      where: {
-        OR: [
-          { blockerId: userId, blockedId: dto.targetId },
-          { blockerId: dto.targetId, blockedId: userId },
-        ],
-      },
-    });
-
-    if (block) {
-      throw new ForbiddenException('Cannot shortlist a profile with an active user block.');
-    }
-
-    // 3. Verify target entity exists
+    // 2. Verify target entity exists and resolve target owner/user ID for block enforcement
+    let targetOwnerUserId = dto.targetId;
     if (dto.itemType === 'property' || dto.itemType === 'family_stay') {
       const prop = await this.prisma.property.findUnique({
         where: { id: dto.targetId },
       });
-      if (!prop) {
+      if (!prop || prop.status === 'rejected') {
         throw new NotFoundException('Target property listing not found.');
       }
       if (prop.ownerId === userId) {
         throw new BadRequestException('You cannot save your own property listing to shortlists.');
       }
+      targetOwnerUserId = prop.ownerId;
     } else if (dto.itemType === 'flatmate_profile' || dto.itemType === 'connect_profile') {
       const flatmate = await this.prisma.flatmateProfile.findFirst({
         where: {
           OR: [{ id: dto.targetId }, { userId: dto.targetId }],
         },
+        include: {
+          profile: {
+            select: {
+              user: { select: { accountStatus: true, deletedAt: true } },
+            },
+          },
+        },
       });
-      if (!flatmate) {
+      if (
+        !flatmate ||
+        !flatmate.isPublished ||
+        flatmate.discoveryHidden ||
+        flatmate.profile.user.accountStatus !== 'active' ||
+        flatmate.profile.user.deletedAt !== null
+      ) {
         throw new NotFoundException('Target flatmate profile not found.');
       }
       if (flatmate.userId === userId) {
         throw new BadRequestException('You cannot save your own flatmate profile to shortlists.');
       }
+      targetOwnerUserId = flatmate.userId;
+    }
+
+    // 3. Block verification against resolved target user ID
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: targetOwnerUserId },
+          { blockerId: targetOwnerUserId, blockedId: userId },
+        ],
+      },
+    });
+
+    if (block) {
+      throw new ForbiddenException('Cannot shortlist an item from a blocked user.');
     }
 
     // 4. Upsert saved item (idempotent)
@@ -95,6 +111,7 @@ export class SavedService {
         ...(query?.itemType ? { itemType: query.itemType } : {}),
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     return this.decorateSavedItems(items);
@@ -276,7 +293,7 @@ export class SavedService {
         availabilityStatus: isAvailable ? 'active' : 'hidden',
         title: fm.profile.fullName,
         subtitle: fm.occupation,
-        city: 'Gurugram',
+        city: fm.city || 'Unknown',
         locality: fm.targetLocalities[0] ?? null,
         priceMonthly: Number(fm.budgetMax),
         thumbnailUrl: fm.profile.avatarUrl,

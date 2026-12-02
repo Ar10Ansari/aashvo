@@ -5,6 +5,7 @@ services:
     plan: free
     region: singapore
     buildCommand: npm ci --include=dev && npm run contracts:build && npm --workspace=apps/api run prisma:generate && npm --workspace=apps/api run build
+    preDeployCommand: npm --workspace=apps/api exec prisma migrate deploy
     startCommand: npm --workspace=apps/api run start
     healthCheckPath: /api/v1/health/live
     autoDeploy: true
@@ -16,7 +17,7 @@ services:
       - key: LOG_LEVEL
         value: info
       - key: ENABLE_SWAGGER
-        value: "true"
+        value: "false"
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -35,10 +36,20 @@ services:
         value: 30
       - key: COOKIE_SECURE
         value: "true"
+      - key: COOKIE_SAME_SITE
+        value: none
       - key: WEB_APP_URL
         value: https://aashvo.vercel.app
       - key: CORS_ALLOWED_ORIGINS
         value: https://aashvo.vercel.app
+      - key: API_PUBLIC_BASE_URL
+        value: https://aashvo-api.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: TRUST_PROXY
         value: "1"
       - key: THROTTLE_TTL_MS
@@ -51,4 +62,22 @@ services:
         value: ./scratch/storage
       - key: LOCAL_STORAGE_PUBLIC_BASE_URL
         value: https://aashvo-api.onrender.com/assets
+      - key: CLOUDFLARE_R2_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_R2_ACCESS_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: CLOUDFLARE_R2_BUCKET_NAME
+        value: aashvo-public-assets
+      - key: CLOUDFLARE_R2_PUBLIC_URL
+        value: https://assets.aashvo.in
+      - key: AWS_REGION
+        value: ap-south-1
+      - key: AWS_S3_PRIVATE_BUCKET
+        value: aashvo-private-vault
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
 

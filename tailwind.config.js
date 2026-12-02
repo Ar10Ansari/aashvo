@@ -27,6 +27,7 @@ export default {
           700: '#1B372A',
           800: '#14291F',
           900: '#0C1A14',
+          950: '#07110C',
         },
         sand: {
           DEFAULT: '#D9B98C',
@@ -39,6 +40,7 @@ export default {
           600: '#B08852',
           700: '#8C693B',
           800: '#694E2C',
+          950: '#3D2B14',
         },
         charcoal: {
           DEFAULT: '#292D2A',
@@ -61,9 +63,15 @@ export default {
         sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
       },
       boxShadow: {
-        'soft': '0 4px 20px -2px rgba(41, 45, 42, 0.05)',
-        'lift': '0 10px 25px -4px rgba(41, 45, 42, 0.08)',
-        'card': '0 2px 12px 0 rgba(41, 45, 42, 0.04)',
+        '2xs': '0 1px 2px 0 rgba(15, 23, 18, 0.03)',
+        'xs': '0 1px 3px 0 rgba(15, 23, 18, 0.05)',
+        'soft': '0 4px 20px -2px rgba(20, 41, 31, 0.05)',
+        'lift': '0 14px 30px -6px rgba(20, 41, 31, 0.08)',
+        'card': '0 2px 10px -1px rgba(20, 41, 31, 0.04)',
+        'apple': '0 24px 56px -14px rgba(14, 31, 23, 0.11), 0 4px 16px -4px rgba(14, 31, 23, 0.04)',
+        'spotlight': '0 16px 44px -12px rgba(14, 31, 23, 0.13), 0 1px 3px rgba(14, 31, 23, 0.04)',
+        'bezel': 'inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 18px 40px -15px rgba(20, 41, 31, 0.12)',
+        'dock': '0 8px 32px -6px rgba(12, 26, 20, 0.12), 0 0 0 1px rgba(29, 29, 31, 0.06)',
       },
       borderRadius: {
         'xl': '1rem',

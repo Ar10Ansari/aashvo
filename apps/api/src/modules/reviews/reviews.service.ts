@@ -112,19 +112,12 @@ export class ReviewsService {
       });
     }
 
-    const existing = await this.prisma.tenancyReview.findUnique({
-      where: {
-        agreementId_reviewerId: {
-          agreementId: dto.agreementId,
-          reviewerId,
-        },
-      },
-    });
-
-    if (existing) {
-      throw new ConflictException({
-        code: ERROR_CODES.DUPLICATE_REVIEW,
-        message: 'You have already submitted a review for this tenancy agreement',
+    const expectedReviewerRole: TenancyReviewerRole =
+      reviewerId === agreement.landlordId ? 'landlord' : 'tenant';
+    if (dto.reviewerRole !== expectedReviewerRole) {
+      throw new BadRequestException({
+        code: ERROR_CODES.BAD_REQUEST,
+        message: `reviewerRole must match your role (${expectedReviewerRole}) on this tenancy agreement`,
       });
     }
 
@@ -136,40 +129,76 @@ export class ReviewsService {
       4.0;
     const overallRating = Math.round(avg * 10) / 10;
 
-    const review = await this.prisma.tenancyReview.create({
-      data: {
-        agreementId: dto.agreementId,
-        reviewerId,
-        revieweeId: dto.revieweeId,
-        reviewerRole: dto.reviewerRole,
-        communicationRating: dto.communicationRating,
-        maintenanceRating: dto.maintenanceRating,
-        propertyCareRating: dto.propertyCareRating,
-        agreementClarityRating: dto.agreementClarityRating,
-        overallRating: new Prisma.Decimal(overallRating),
-        reviewTitle: dto.reviewTitle,
-        reviewContent: dto.reviewContent,
-        isPublic: dto.isPublic ?? true,
-        moderationStatus: 'approved',
-      },
-      include: {
-        reviewer: { select: { fullName: true } },
-      },
-    });
+    try {
+      const review = await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.tenancyReview.findUnique({
+          where: {
+            agreementId_reviewerId: {
+              agreementId: dto.agreementId,
+              reviewerId,
+            },
+          },
+        });
 
-    await this.audit.record({
-      eventType: 'review.created',
-      entityType: 'tenancy_review',
-      entityId: review.id,
-      actorId: callerUserId,
-      actorRole: callerRole,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { id: review.id, agreementId: dto.agreementId, overallRating },
-    });
+        if (existing) {
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_REVIEW,
+            message: 'You have already submitted a review for this tenancy agreement',
+          });
+        }
 
-    return this.mapReviewToDto(review);
+        const created = await tx.tenancyReview.create({
+          data: {
+            agreementId: dto.agreementId,
+            reviewerId,
+            revieweeId: dto.revieweeId,
+            reviewerRole: dto.reviewerRole,
+            communicationRating: dto.communicationRating,
+            maintenanceRating: dto.maintenanceRating,
+            propertyCareRating: dto.propertyCareRating,
+            agreementClarityRating: dto.agreementClarityRating,
+            overallRating: new Prisma.Decimal(overallRating),
+            reviewTitle: dto.reviewTitle?.trim(),
+            reviewContent: dto.reviewContent.trim(),
+            isPublic: dto.isPublic ?? true,
+            moderationStatus: 'approved',
+          },
+          include: {
+            reviewer: { select: { fullName: true } },
+          },
+        });
+
+        await this.audit.record(
+          {
+            eventType: 'review.created',
+            entityType: 'tenancy_review',
+            entityId: created.id,
+            actorId: callerUserId,
+            actorRole: callerRole,
+            outcome: 'success',
+            ipAddress: meta?.ipAddress,
+            requestId: meta?.requestId,
+            metadata: { id: created.id, agreementId: dto.agreementId, overallRating },
+          },
+          tx,
+        );
+
+        return created;
+      });
+
+      return this.mapReviewToDto(review);
+    } catch (err: unknown) {
+      if (err instanceof ConflictException) {
+        throw err;
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({
+          code: ERROR_CODES.DUPLICATE_REVIEW,
+          message: 'You have already submitted a review for this tenancy agreement',
+        });
+      }
+      throw err;
+    }
   }
 
   async getPropertyReviews(propertyId: string): Promise<TenancyReviewResponseDto[]> {
@@ -183,6 +212,7 @@ export class ReviewsService {
         reviewer: { select: { fullName: true } },
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     return reviews.map((r) => this.mapReviewToDto(r));
@@ -199,6 +229,7 @@ export class ReviewsService {
         reviewer: { select: { fullName: true } },
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     return reviews.map((r) => this.mapReviewToDto(r));
@@ -218,35 +249,45 @@ export class ReviewsService {
       });
     }
 
-    const existing = await this.prisma.tenancyReview.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      throw new NotFoundException({
-        code: ERROR_CODES.REVIEW_NOT_FOUND,
-        message: `Tenancy review ${id} not found`,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.tenancyReview.findUnique({
+        where: { id },
       });
-    }
 
-    const updated = await this.prisma.tenancyReview.update({
-      where: { id },
-      data: { moderationStatus: dto.moderationStatus },
-      include: {
-        reviewer: { select: { fullName: true } },
-      },
-    });
+      if (!existing) {
+        throw new NotFoundException({
+          code: ERROR_CODES.REVIEW_NOT_FOUND,
+          message: `Tenancy review ${id} not found`,
+        });
+      }
 
-    await this.audit.record({
-      eventType: 'review.moderated',
-      entityType: 'tenancy_review',
-      entityId: id,
-      actorId: callerUserId,
-      actorRole: callerRole,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { beforeStatus: existing.moderationStatus, afterStatus: updated.moderationStatus },
+      const nextReview = await tx.tenancyReview.update({
+        where: { id },
+        data: { moderationStatus: dto.moderationStatus },
+        include: {
+          reviewer: { select: { fullName: true } },
+        },
+      });
+
+      await this.audit.record(
+        {
+          eventType: 'review.moderated',
+          entityType: 'tenancy_review',
+          entityId: id,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            beforeStatus: existing.moderationStatus,
+            afterStatus: nextReview.moderationStatus,
+          },
+        },
+        tx,
+      );
+
+      return nextReview;
     });
 
     return this.mapReviewToDto(updated);

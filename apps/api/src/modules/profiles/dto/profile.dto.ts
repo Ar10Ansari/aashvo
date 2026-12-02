@@ -26,7 +26,8 @@ export class UpdateProfileDto {
 
   @ApiPropertyOptional({ example: 'https://assets.aashvo.in/user-avatars/user123.webp' })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   avatarUrl?: string;
 }
 

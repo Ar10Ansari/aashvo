@@ -108,6 +108,7 @@ supabase/backups/
 # Editor and agent configurations
 opencode.jsonc
 .neon
+.vercel
 
 # Playwright
 test-results/

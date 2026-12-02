@@ -353,26 +353,29 @@ export async function uploadMediaWithBackend(
       assetId: string;
       uploadUrl: string;
       publicUrl: string | null;
-      storageBucket: string;
-      storageKey: string;
+      objectKey: string;
+      headers?: Record<string, string>;
     }>('/media/presigned-upload', {
-      purpose,
-      mimeType: file.type,
+      bucket: purpose,
+      contentType: file.type,
       fileName: file.name,
       sizeBytes: file.size,
     });
 
-    await fetch(presigned.uploadUrl, {
+    const uploadRes = await fetch(presigned.uploadUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
+      headers: presigned.headers ?? { 'Content-Type': file.type },
       body: file,
     });
+    if (!uploadRes.ok) {
+      throw new Error(`Upload failed with HTTP ${uploadRes.status}`);
+    }
 
     await apiClient.post('/media/confirm', { assetId: presigned.assetId });
 
     return {
       success: true,
-      path: presigned.storageKey,
+      path: presigned.objectKey,
       publicUrl: presigned.publicUrl || undefined,
     };
   } catch (err: unknown) {

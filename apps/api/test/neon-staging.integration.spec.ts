@@ -167,14 +167,14 @@ describe('Neon Staging PostgreSQL Integration & Production Isolation Suite', () 
       expect(tableNames.length).toBeGreaterThanOrEqual(34);
     });
 
-    it('confirms all 7 Prisma migrations are registered with zero rollbacks in _prisma_migrations', async () => {
+    it('confirms all 8 Prisma migrations are registered with zero rollbacks in _prisma_migrations', async () => {
       const migrations = await prisma.$queryRawUnsafe<Array<{ migration_name: string; rolled_back_at: string | null }>>(`
         SELECT migration_name, rolled_back_at 
         FROM _prisma_migrations 
         ORDER BY started_at ASC
       `);
 
-      expect(migrations.length).toBe(7);
+      expect(migrations.length).toBe(8);
       for (const m of migrations) {
         expect(m.rolled_back_at).toBeNull();
       }

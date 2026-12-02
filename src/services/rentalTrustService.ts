@@ -1026,19 +1026,29 @@ export async function fetchAgreementsFromBackend(): Promise<{
 
 export async function createAgreementInBackend(dto: {
   tenantProfileId: string;
-  propertyId: string;
+  propertyId?: string;
   monthlyRent: number;
   securityDeposit: number;
   maintenanceCharges?: number;
   startDate: string;
-  endDate: string;
+  endDate?: string;
   noticePeriodDays?: number;
   lockInPeriodMonths?: number;
   termsSummary?: string;
   documentUrl?: string;
 }): Promise<{ success: boolean; agreement?: TenancyAgreement; error?: string }> {
   try {
-    const res = await apiClient.post<any>('/agreements', dto);
+    const payload = {
+      ...(dto.propertyId ? { propertyId: dto.propertyId } : {}),
+      tenantId: dto.tenantProfileId,
+      monthlyRent: dto.monthlyRent,
+      securityDeposit: dto.securityDeposit,
+      startDate: dto.startDate,
+      ...(dto.endDate ? { endDate: dto.endDate } : {}),
+      ...(dto.documentUrl ? { documentUrl: dto.documentUrl } : {}),
+      ...(dto.termsSummary ? { termsSummary: dto.termsSummary } : {}),
+    };
+    const res = await apiClient.post<any>('/agreements', payload);
     return { success: true, agreement: mapDbAgreementToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to create agreement';
@@ -1049,10 +1059,12 @@ export async function createAgreementInBackend(dto: {
 export async function updateAgreementStatusInBackend(
   agreementId: string,
   status: 'active' | 'terminated' | 'expired',
-  reason?: string
+  _reason?: string
 ): Promise<{ success: boolean; agreement?: TenancyAgreement; error?: string }> {
   try {
-    const res = await apiClient.patch<any>(`/agreements/${agreementId}/status`, { status, reason });
+    const res = await apiClient.patch<any>(`/agreements/${agreementId}/status`, {
+      agreementStatus: status,
+    });
     return { success: true, agreement: mapDbAgreementToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to update agreement status';
@@ -1063,8 +1075,10 @@ export async function updateAgreementStatusInBackend(
 export async function recordPaymentInBackend(
   agreementId: string,
   dto: {
+    payerId?: string;
+    recipientId?: string;
     amount: number;
-    paymentCategory: 'rent' | 'security_deposit' | 'maintenance' | 'utility' | 'other';
+    paymentCategory: 'rent' | 'monthly_rent' | 'security_deposit' | 'maintenance' | 'utility' | 'other';
     paymentDate: string;
     transactionReference?: string;
     receiptUrl?: string;
@@ -1072,7 +1086,23 @@ export async function recordPaymentInBackend(
   }
 ): Promise<{ success: boolean; payment?: RentPaymentRecord; error?: string }> {
   try {
-    const res = await apiClient.post<any>(`/agreements/${agreementId}/payments`, dto);
+    const mappedCategory =
+      dto.paymentCategory === 'rent'
+        ? 'monthly_rent'
+        : dto.paymentCategory === 'other'
+          ? 'maintenance'
+          : dto.paymentCategory;
+    const payload = {
+      ...(dto.payerId ? { payerId: dto.payerId } : {}),
+      ...(dto.recipientId ? { recipientId: dto.recipientId } : {}),
+      amount: dto.amount,
+      paymentCategory: mappedCategory,
+      paymentDate: dto.paymentDate,
+      ...(dto.receiptUrl ? { receiptUrl: dto.receiptUrl } : {}),
+      ...(dto.transactionReference ? { transactionReference: dto.transactionReference } : {}),
+      ...(dto.notes ? { notes: dto.notes } : {}),
+    };
+    const res = await apiClient.post<any>(`/agreements/${agreementId}/payments`, payload);
     return { success: true, payment: mapDbPaymentToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to record payment';
@@ -1114,12 +1144,21 @@ export async function createDisputeInBackend(dto: {
 export async function resolveDisputeInBackend(
   disputeId: string,
   dto: {
-    status: 'resolved' | 'escalated' | 'dismissed';
+    status: 'under_review' | 'resolved_landlord' | 'resolved_tenant' | 'dismissed' | 'resolved' | 'escalated';
     resolutionSummary: string;
   }
 ): Promise<{ success: boolean; dispute?: RentalDispute; error?: string }> {
   try {
-    const res = await apiClient.patch<any>(`/disputes/${disputeId}/resolve`, dto);
+    const mappedStatus =
+      dto.status === 'resolved'
+        ? 'resolved_tenant'
+        : dto.status === 'escalated'
+          ? 'under_review'
+          : dto.status;
+    const res = await apiClient.patch<any>(`/disputes/${disputeId}/resolve`, {
+      status: mappedStatus,
+      resolutionSummary: dto.resolutionSummary,
+    });
     return { success: true, dispute: mapDbDisputeToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to resolve dispute';
@@ -1154,17 +1193,30 @@ export async function fetchProfileReviewsFromBackend(
 export async function createReviewInBackend(dto: {
   agreementId: string;
   revieweeId: string;
+  reviewerRole?: 'tenant' | 'landlord';
   communicationRating: number;
   maintenanceRating: number;
   propertyCareRating: number;
   agreementClarityRating: number;
-  overallRating: number;
+  overallRating?: number;
   reviewTitle?: string;
   reviewContent?: string;
   isPublic?: boolean;
 }): Promise<{ success: boolean; review?: TenancyReview; error?: string }> {
   try {
-    const res = await apiClient.post<any>('/reviews', dto);
+    const payload = {
+      agreementId: dto.agreementId,
+      revieweeId: dto.revieweeId,
+      reviewerRole: dto.reviewerRole ?? 'tenant',
+      communicationRating: dto.communicationRating,
+      maintenanceRating: dto.maintenanceRating,
+      propertyCareRating: dto.propertyCareRating,
+      agreementClarityRating: dto.agreementClarityRating,
+      ...(dto.reviewTitle ? { reviewTitle: dto.reviewTitle } : {}),
+      reviewContent: dto.reviewContent ?? '',
+      ...(dto.isPublic !== undefined ? { isPublic: dto.isPublic } : {}),
+    };
+    const res = await apiClient.post<any>('/reviews', payload);
     return { success: true, review: mapDbReviewToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to submit review';
@@ -1175,12 +1227,15 @@ export async function createReviewInBackend(dto: {
 export async function moderateReviewInBackend(
   reviewId: string,
   dto: {
-    status: 'approved' | 'rejected' | 'flagged';
+    status: 'approved' | 'rejected' | 'flagged' | 'hidden';
     reason?: string;
   }
 ): Promise<{ success: boolean; review?: TenancyReview; error?: string }> {
   try {
-    const res = await apiClient.patch<any>(`/reviews/${reviewId}/moderate`, dto);
+    const moderationStatus = dto.status === 'rejected' ? 'hidden' : dto.status;
+    const res = await apiClient.patch<any>(`/reviews/${reviewId}/moderate`, {
+      moderationStatus,
+    });
     return { success: true, review: mapDbReviewToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to moderate review';

@@ -1,10 +1,24 @@
 import React, { useState, useMemo } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { PropertyCard } from '../property/PropertyCard';
 import { PropertyFilters } from '../property/PropertyFilters';
 import { FlatmateCard } from '../flatmate/FlatmateCard';
-import { Users, UtensilsCrossed, Building2, RotateCcw, HeartHandshake, AlertCircle, Loader2, Sparkles, PlusCircle, Home } from 'lucide-react';
+import {
+  Users,
+  UtensilsCrossed,
+  Building2,
+  RotateCcw,
+  HeartHandshake,
+  AlertCircle,
+  Sparkles,
+  PlusCircle,
+  Home,
+  Scale,
+  X,
+} from 'lucide-react';
 import { FoodHabit, MealsOffered } from '../../types';
+import { ScrollReveal } from '../motion/MotionPrimitives';
 
 export const DiscoverySection: React.FC = () => {
   const {
@@ -21,7 +35,12 @@ export const DiscoverySection: React.FC = () => {
     isLoadingData,
     dataLoadError,
     retryDataLoad,
+    comparedPropertyIds,
+    clearCompareProperties,
+    setIsCompareModalOpen,
   } = useApp();
+
+  const shouldReduceMotion = useReducedMotion();
 
   // Local filter states for Family Stays & Flatmates
   const [selectedMealFilter, setSelectedMealFilter] = useState<MealsOffered | 'all'>('all');
@@ -31,16 +50,14 @@ export const DiscoverySection: React.FC = () => {
   // Filter properties logic (memoized to eliminate redundant renders)
   const filteredProperties = useMemo(() => {
     return properties.filter(prop => {
-      // Only active listings in public grid
       if (prop.status !== 'active') return false;
 
-      // Filter by Active Tab Category
       if (activeTab === 'family_stays') {
         if (prop.category !== 'family_stays' && !prop.familyLivesOnProperty) {
           return false;
         }
-        if (selectedMealFilter !== 'all') {
-          if (prop.mealsOffered !== selectedMealFilter) return false;
+        if (selectedMealFilter !== 'all' && prop.mealsOffered !== selectedMealFilter) {
+          return false;
         }
       } else if (activeTab === 'entire_flats') {
         if (prop.roomType !== 'entire_flat') {
@@ -48,7 +65,6 @@ export const DiscoverySection: React.FC = () => {
         }
       }
 
-      // Search query
       if (filters.searchQuery) {
         const q = filters.searchQuery.toLowerCase();
         const match =
@@ -60,7 +76,6 @@ export const DiscoverySection: React.FC = () => {
         if (!match) return false;
       }
 
-      // Locality
       if (filters.locality && filters.locality !== 'All Localities') {
         const cleanLoc = filters.locality.split(',')[0].trim();
         if (!prop.locality.toLowerCase().includes(cleanLoc.toLowerCase())) {
@@ -68,22 +83,18 @@ export const DiscoverySection: React.FC = () => {
         }
       }
 
-      // Room Type (applicable in general or entire flat mode)
       if (activeTab !== 'family_stays' && activeTab !== 'entire_flats' && filters.roomType && filters.roomType !== 'all') {
         if (prop.roomType !== filters.roomType) return false;
       }
 
-      // Furnishing
-      if (filters.furnishing && filters.furnishing !== 'all') {
-        if (prop.furnishing !== filters.furnishing) return false;
+      if (filters.furnishing && filters.furnishing !== 'all' && prop.furnishing !== filters.furnishing) {
+        return false;
       }
 
-      // Provider Type
-      if (filters.providerType && filters.providerType !== 'all') {
-        if (prop.providerType !== filters.providerType) return false;
+      if (filters.providerType && filters.providerType !== 'all' && prop.providerType !== filters.providerType) {
+        return false;
       }
 
-      // Max Budget
       if (prop.rent > filters.maxBudget) {
         return false;
       }
@@ -133,82 +144,113 @@ export const DiscoverySection: React.FC = () => {
     return { familyStayCount: family, entireFlatCount: entire };
   }, [properties]);
 
+  const compareCount = comparedPropertyIds?.length || 0;
+
   return (
-    <section id="discovery-section" className="py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-20">
-      {/* Section Header & Tab Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-8 pb-5 border-b border-charcoal-200/40 gap-4">
-        <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-forest-700 bg-forest-50 px-2.5 py-0.5 rounded-full border border-forest-100 inline-block mb-1.5">
-            {activeTab === 'flatmates' && 'Flatmates & Shared Rooms'}
-            {activeTab === 'family_stays' && 'Family Stays (with Meals)'}
-            {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent Flats'}
-          </span>
+    <section id="discovery-section" className="py-14 sm:py-20 lg:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-20">
+      {/* Section Header & Apple Segmented Tab Switcher */}
+      <ScrollReveal>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-9 pb-6 border-b border-charcoal-900/[0.08] gap-5">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700 block mb-2.5">
+              {activeTab === 'flatmates' && 'Flatmates & Shared Rooms'}
+              {activeTab === 'family_stays' && 'Family Stays • Home Meals'}
+              {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent Flats'}
+            </span>
 
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-charcoal-900 tracking-tight">
-            {activeTab === 'flatmates' && 'Find compatible flatmates.'}
-            {activeTab === 'family_stays' && 'Family stays with home meals.'}
-            {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent flats & apartments.'}
-          </h2>
+            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-charcoal-900 tracking-[-0.025em]">
+              {activeTab === 'flatmates' && 'Find compatible flatmates.'}
+              {activeTab === 'family_stays' && 'Family stays with home meals.'}
+              {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent flats & apartments.'}
+            </h2>
 
-          <p className="text-xs sm:text-sm text-charcoal-500 mt-1 max-w-xl">
-            {activeTab === 'flatmates' &&
-              'Connect directly with students and professionals seeking shared rooms or looking to team up.'}
-            {activeTab === 'family_stays' &&
-              'Private and shared rooms in resident family homes with verified hosts and home-cooked meal options.'}
-            {(activeTab === 'entire_flats' || activeTab === 'places') &&
-              'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
-          </p>
+            <p className="text-sm text-charcoal-600 mt-2 max-w-xl leading-relaxed">
+              {activeTab === 'flatmates' &&
+                'Connect directly with students and professionals seeking shared rooms or looking to team up.'}
+              {activeTab === 'family_stays' &&
+                'Private and shared rooms in resident family homes with verified hosts and home-cooked meal options.'}
+              {(activeTab === 'entire_flats' || activeTab === 'places') &&
+                'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
+            </p>
+          </div>
+
+          {/* Apple Segmented Control Switcher (Smooth sliding dark-forest pill backdrop) */}
+          <div className="flex flex-wrap items-center bg-charcoal-900/[0.05] p-1 rounded-2xl sm:rounded-full gap-1 self-start lg:self-end">
+            {(
+              [
+                { id: 'flatmates' as const, label: `Flatmates (${flatmates.length})`, icon: Users },
+                { id: 'family_stays' as const, label: `Family Stays (${familyStayCount})`, icon: UtensilsCrossed },
+                { id: 'entire_flats' as const, label: `Entire Flats (${entireFlatCount})`, icon: Building2 },
+              ]
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isSelected =
+                tab.id === 'entire_flats'
+                  ? activeTab === 'entire_flats' || activeTab === 'places'
+                  : activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative min-h-[40px] sm:min-h-[44px] flex items-center space-x-2 px-4 py-2 rounded-xl sm:rounded-full text-xs font-semibold transition-colors duration-200 z-10 whitespace-nowrap press-scale ${
+                    isSelected
+                      ? 'text-ivory-50'
+                      : 'text-charcoal-700 hover:text-charcoal-900'
+                  }`}
+                >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="discoveryTabHighlight"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 400, damping: 34 }
+                      }
+                      className="absolute inset-0 rounded-xl sm:rounded-full bg-forest-800 -z-10 shadow-2xs"
+                    />
+                  )}
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sand-300' : 'text-forest-700'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
+      </ScrollReveal>
 
-        {/* Tab switch pills - Confirmed Product Hierarchy: Flatmates (A), Family Stays (B), Entire Flats (C) */}
-        <div className="flex flex-wrap items-center bg-ivory-300/80 p-1.5 rounded-2xl border border-charcoal-200/60 shadow-sm gap-1 self-start lg:self-end">
-          {/* Primary A: Flatmates */}
-          <button
-            onClick={() => setActiveTab('flatmates')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-              activeTab === 'flatmates'
-                ? 'bg-forest-700 text-white shadow-sm'
-                : 'text-charcoal-700 hover:text-charcoal-900 hover:bg-ivory-200'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Flatmates ({flatmates.length})</span>
-          </button>
-
-          {/* Primary B: Family Stays */}
-          <button
-            onClick={() => setActiveTab('family_stays')}
-            className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
-              activeTab === 'family_stays'
-                ? 'bg-forest-700 text-white shadow-sm'
-                : 'text-charcoal-700 hover:text-charcoal-900 hover:bg-ivory-200'
-            }`}
-          >
-            <UtensilsCrossed className="w-4 h-4 text-sand-400" />
-            <span>Family Stays ({familyStayCount})</span>
-          </button>
-
-          {/* Secondary C: Entire Flats */}
-          <button
-            onClick={() => setActiveTab('entire_flats')}
-            className={`flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all ${
-              activeTab === 'entire_flats' || activeTab === 'places'
-                ? 'bg-forest-700 text-white shadow-sm font-bold'
-                : 'text-charcoal-600 hover:text-charcoal-900 hover:bg-ivory-200'
-            }`}
-            title="Secondary feature: Independent apartments & flats"
-          >
-            <Building2 className="w-4 h-4 text-charcoal-400" />
-            <span>Entire Flats ({entireFlatCount})</span>
-          </button>
+      {/* Side-by-Side Comparison Floating Bar (Appears dynamically when 1+ properties shortlisted for compare) */}
+      {compareCount > 0 && (
+        <div className="mb-6 bg-forest-900 text-white rounded-2xl p-3.5 sm:p-4 border border-forest-700 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center space-x-2.5 text-xs sm:text-sm font-semibold">
+            <Scale className="w-4 h-4 text-sand-300 shrink-0" />
+            <span>{compareCount} listing{compareCount > 1 ? 's' : ''} selected for side-by-side comparison</span>
+          </div>
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setIsCompareModalOpen?.(true)}
+              className="min-h-[44px] px-4 py-2 rounded-full bg-sand-300 hover:bg-sand-200 text-forest-950 font-bold text-xs press-scale transition-all"
+            >
+              Compare Now
+            </button>
+            <button
+              type="button"
+              onClick={() => clearCompareProperties?.()}
+              aria-label="Clear compared listings"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-full bg-forest-800 hover:bg-forest-700 text-ivory-100 flex items-center justify-center press-scale transition-all"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Category-Specific Sub-filter bars */}
       {activeTab === 'family_stays' && (
         <div className="mb-6 bg-white rounded-2xl p-4 border border-charcoal-200/70 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1.5 mr-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-charcoal-700 flex items-center space-x-1.5 mr-2">
               <UtensilsCrossed className="w-3.5 h-3.5 text-forest-700" />
               <span>Meal Options:</span>
             </span>
@@ -223,11 +265,12 @@ export const DiscoverySection: React.FC = () => {
               ).map(opt => (
                 <button
                   key={opt.id}
+                  type="button"
                   onClick={() => setSelectedMealFilter(opt.id)}
-                  className={`text-xs px-3 py-1.5 rounded-xl font-medium transition-all ${
+                  className={`min-h-[44px] text-xs px-3.5 py-2 rounded-xl font-medium transition-all press-scale ${
                     selectedMealFilter === opt.id
-                      ? 'bg-forest-600 text-white shadow-sm'
-                      : 'bg-ivory-100 text-charcoal-600 hover:bg-ivory-200'
+                      ? 'bg-forest-700 text-white shadow-sm'
+                      : 'bg-ivory-100 text-charcoal-800 hover:bg-ivory-200 border border-charcoal-200/50'
                   }`}
                 >
                   {opt.label}
@@ -236,7 +279,7 @@ export const DiscoverySection: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-[11px] text-charcoal-500 bg-sand-50 border border-sand-200 px-3 py-1.5 rounded-xl">
+          <div className="text-xs text-charcoal-700 bg-sand-50 border border-sand-200 px-3 py-2 rounded-xl">
             <strong>Resident Family Rule:</strong> Only families living on premise are eligible.
           </div>
         </div>
@@ -245,69 +288,79 @@ export const DiscoverySection: React.FC = () => {
       {activeTab === 'flatmates' && (
         <>
           {/* Aashvo Connect Swipe-Deck Feature Banner */}
-          <div className="mb-6 bg-gradient-to-r from-forest-800 to-forest-900 rounded-3xl p-5 sm:p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4 border border-forest-700">
-            <div className="space-y-1">
-              <div className="inline-flex items-center space-x-1.5 px-3 py-0.5 rounded-full bg-forest-700/80 border border-forest-600 text-sand-300 text-xs font-bold">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Aashvo Connect</span>
+          <ScrollReveal>
+            <div className="mb-6 relative overflow-hidden bg-[#102219] rounded-[28px] p-6 sm:p-8 text-white shadow-apple flex flex-col md:flex-row md:items-center justify-between gap-5 border border-white/[0.08]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sand-400/15 blur-3xl"
+              />
+              <div className="space-y-2 relative z-10">
+                <div className="inline-flex items-center space-x-1.5 text-sand-300 text-[11px] font-semibold uppercase tracking-[0.14em]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Aashvo Connect</span>
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-white">
+                  Swipe-Based Flatmate Discovery & Mutual Matching
+                </h3>
+                <p className="text-xs sm:text-sm text-ivory-200/85 max-w-xl leading-relaxed">
+                  Compare 5-dimension lifestyle compatibility (diet, sleep, cleanliness, budget, interests) and match before chatting. Direct profile inquiries remain available below.
+                </p>
               </div>
-              <h3 className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-white">
-                Swipe-Based Flatmate Discovery & Mutual Matching
-              </h3>
-              <p className="text-xs sm:text-sm text-ivory-200/90 max-w-xl leading-relaxed">
-                Compare 5-dimension lifestyle compatibility (diet, sleep, cleanliness, budget, interests) and match before chatting. Direct profile inquiries remain available below.
-              </p>
+              <button
+                type="button"
+                onClick={() => openConnectModal()}
+                className="relative z-10 min-h-[46px] px-6 py-3 rounded-full bg-sand-300 text-forest-950 font-semibold text-xs sm:text-sm hover:bg-sand-200 shadow-sm press-scale transition-[background-color,transform] duration-200 self-start md:self-center flex items-center space-x-2 flex-shrink-0"
+              >
+                <Sparkles className="w-4 h-4 text-forest-950" />
+                <span>Launch Aashvo Connect</span>
+              </button>
             </div>
+          </ScrollReveal>
+
+          <div className="mb-7 bg-white rounded-[20px] p-3.5 sm:p-4 border border-charcoal-900/[0.07] shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-charcoal-700 flex items-center space-x-1.5 mr-1">
+                <HeartHandshake className="w-3.5 h-3.5 text-forest-700" />
+                <span>Lifestyle Habits:</span>
+              </span>
+              <select
+                aria-label="Filter by food habit"
+                value={selectedFoodHabit}
+                onChange={e => setSelectedFoodHabit(e.target.value as FoodHabit | 'all')}
+                className="min-h-[44px] bg-ivory-100 text-xs font-medium text-charcoal-900 rounded-xl px-3.5 py-2 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-700 cursor-pointer"
+              >
+                <option value="all">Any Food Habits</option>
+                <option value="Vegetarian">Strict Vegetarian</option>
+                <option value="Non-Vegetarian">Non-Vegetarian</option>
+                <option value="Eggetarian">Eggetarian</option>
+                <option value="Vegan">Vegan</option>
+              </select>
+
+              <select
+                aria-label="Filter by room availability status"
+                value={flatmateRoomStatus}
+                onChange={e => setFlatmateRoomStatus(e.target.value as 'all' | 'has_room' | 'needs_room')}
+                className="min-h-[44px] bg-ivory-100 text-xs font-medium text-charcoal-900 rounded-xl px-3.5 py-2 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-700 cursor-pointer"
+              >
+                <option value="all">All Profiles</option>
+                <option value="has_room">Has a Vacant Room to Share</option>
+                <option value="needs_room">Seeking a Room / Team Up</option>
+              </select>
+            </div>
+
             <button
-              onClick={() => openConnectModal()}
-              className="px-6 py-3 rounded-full bg-sand-400 text-forest-950 font-bold text-xs sm:text-sm hover:bg-sand-300 shadow-md transition-all self-start md:self-center flex items-center space-x-2 flex-shrink-0"
+              type="button"
+              onClick={() => {
+                setSelectedFoodHabit('all');
+                setFlatmateRoomStatus('all');
+                resetFilters();
+              }}
+              className="min-h-[44px] text-xs font-medium text-charcoal-700 hover:text-forest-800 flex items-center space-x-1.5 px-3 py-2 rounded-xl hover:bg-ivory-100 press-scale"
             >
-              <Sparkles className="w-4 h-4 text-forest-900" />
-              <span>Launch Aashvo Connect</span>
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Profile Filters</span>
             </button>
           </div>
-
-          <div className="mb-6 bg-white rounded-2xl p-4 border border-charcoal-200/70 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1.5 mr-1">
-              <HeartHandshake className="w-3.5 h-3.5 text-forest-700" />
-              <span>Lifestyle Habits:</span>
-            </span>
-            <select
-              value={selectedFoodHabit}
-              onChange={e => setSelectedFoodHabit(e.target.value as FoodHabit | 'all')}
-              className="bg-ivory-100 text-xs font-medium text-charcoal-800 rounded-xl px-3 py-1.5 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-600"
-            >
-              <option value="all">Any Food Habits</option>
-              <option value="Vegetarian">Strict Vegetarian</option>
-              <option value="Non-Vegetarian">Non-Vegetarian</option>
-              <option value="Eggetarian">Eggetarian</option>
-              <option value="Vegan">Vegan</option>
-            </select>
-
-            <select
-              value={flatmateRoomStatus}
-              onChange={e => setFlatmateRoomStatus(e.target.value as 'all' | 'has_room' | 'needs_room')}
-              className="bg-ivory-100 text-xs font-medium text-charcoal-800 rounded-xl px-3 py-1.5 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-600"
-            >
-              <option value="all">All Profiles</option>
-              <option value="has_room">Has a Vacant Room to Share</option>
-              <option value="needs_room">Seeking a Room / Team Up</option>
-            </select>
-          </div>
-
-          <button
-            onClick={() => {
-              setSelectedFoodHabit('all');
-              setFlatmateRoomStatus('all');
-              resetFilters();
-            }}
-            className="text-xs text-charcoal-500 hover:text-forest-700 flex items-center space-x-1 px-2.5 py-1.5 rounded-lg hover:bg-ivory-100"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset Profile Filters</span>
-          </button>
-        </div>
         </>
       )}
 
@@ -318,32 +371,48 @@ export const DiscoverySection: React.FC = () => {
       {dataLoadError && (
         <div className="mb-6 bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-900">
           <div className="flex items-start space-x-2.5">
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
             <div>
               <strong className="block font-semibold">Unable to load listings right now</strong>
-              <span className="text-rose-700">{dataLoadError}</span>
+              <span className="text-rose-800">{dataLoadError}</span>
             </div>
           </div>
           <button
             type="button"
             onClick={retryDataLoad}
-            className="px-4 py-2 bg-rose-900 text-white rounded-xl font-semibold hover:bg-rose-800 transition-colors self-start sm:self-center shrink-0"
+            className="min-h-[44px] px-5 py-2.5 bg-rose-900 text-white rounded-xl font-semibold hover:bg-rose-800 transition-colors self-start sm:self-center shrink-0 press-scale"
           >
             Retry
           </button>
         </div>
       )}
 
-      {/* Content Grid */}
+      {/* Content Grid — Skeleton Shimmers instead of Spinners during Load (ux-feedback) */}
       {isLoadingData ? (
-        <div className="bg-white rounded-3xl p-12 text-center border border-charcoal-200/60 max-w-lg mx-auto">
-          <Loader2 className="w-8 h-8 text-forest-700 animate-spin mx-auto mb-3" />
-          <h3 className="font-serif text-lg font-bold text-charcoal-800">Loading verified inventory...</h3>
-          <p className="text-xs text-charcoal-500 mt-1">Fetching verified listings across India.</p>
+        <div aria-busy="true" aria-label="Loading verified listings">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-4">
+            {[1, 2, 3].map((slot) => (
+              <div
+                key={slot}
+                className="bg-white rounded-3xl p-5 border border-charcoal-200/60 shadow-xs space-y-4"
+              >
+                <div className="aspect-[4/3] w-full rounded-2xl bg-ivory-300/80 animate-pulse" />
+                <div className="h-4 w-2/3 rounded bg-ivory-300/80 animate-pulse" />
+                <div className="h-3 w-full rounded bg-ivory-200 animate-pulse" />
+                <div className="flex justify-between items-center pt-3 border-t border-charcoal-100">
+                  <div className="h-6 w-24 rounded bg-ivory-300/80 animate-pulse" />
+                  <div className="w-11 h-11 rounded-full bg-ivory-300/80 animate-pulse" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-center text-xs text-charcoal-600 font-medium">
+            Loading verified inventory across India...
+          </p>
         </div>
       ) : activeTab === 'flatmates' ? (
         filteredFlatmates.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {filteredFlatmates.map(flatmate => (
               <FlatmateCard
                 key={flatmate.id}
@@ -353,8 +422,8 @@ export const DiscoverySection: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="bg-white rounded-3xl p-10 sm:p-12 text-center border border-charcoal-200/60 max-w-lg mx-auto shadow-xs">
-            <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-700 flex items-center justify-center mx-auto mb-4">
+          <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-charcoal-200/70 max-w-lg mx-auto shadow-card">
+            <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
               <Users className="w-7 h-7" />
             </div>
             <h3 className="font-serif text-xl sm:text-2xl font-bold text-charcoal-900 mb-2">
@@ -364,7 +433,7 @@ export const DiscoverySection: React.FC = () => {
                 ? `No flatmates in ${filters.locality} yet`
                 : 'No matching flatmates found'}
             </h3>
-            <p className="text-xs sm:text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-charcoal-600 mb-6 leading-relaxed max-w-md mx-auto">
               {flatmates.length === 0
                 ? 'Create your profile to be discovered by compatible flatmates, or compare lifestyle habits with Aashvo Connect.'
                 : filters.locality && filters.locality !== 'All Localities'
@@ -373,20 +442,22 @@ export const DiscoverySection: React.FC = () => {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
+                type="button"
                 onClick={() => openConnectModal()}
-                className="bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center space-x-1.5"
+                className="min-h-[44px] bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-sm press-scale transition-all flex items-center space-x-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5 text-sand-300" />
                 <span>Launch Aashvo Connect</span>
               </button>
               {(selectedFoodHabit !== 'all' || flatmateRoomStatus !== 'all' || (filters.locality && filters.locality !== 'All Localities')) && (
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedFoodHabit('all');
                     setFlatmateRoomStatus('all');
                     resetFilters();
                   }}
-                  className="bg-ivory-200 hover:bg-ivory-300 text-charcoal-700 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5"
+                  className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-xs font-semibold press-scale transition-all flex items-center space-x-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset Filters</span>
@@ -406,8 +477,8 @@ export const DiscoverySection: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="bg-white rounded-3xl p-10 sm:p-12 text-center border border-charcoal-200/60 max-w-lg mx-auto shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-700 flex items-center justify-center mx-auto mb-4">
+        <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-charcoal-200/70 max-w-lg mx-auto shadow-card">
+          <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
             <Home className="w-7 h-7" />
           </div>
           <h3 className="font-serif text-xl sm:text-2xl font-bold text-charcoal-900 mb-2">
@@ -415,25 +486,27 @@ export const DiscoverySection: React.FC = () => {
               ? 'No listings in this area yet'
               : 'No matching listings found'}
           </h3>
-          <p className="text-xs sm:text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
+          <p className="text-xs sm:text-sm text-charcoal-600 mb-6 leading-relaxed max-w-md mx-auto">
             {properties.length === 0 || (filters.locality && filters.locality !== 'All Localities')
               ? 'Be the first to list your property with 100% zero brokerage and reach verified students and professionals.'
               : `We couldn't find any active ${activeTab === 'family_stays' ? 'Family Stays' : 'flats'} matching your exact budget or meal options. Try adjusting your filters or list a new property.`}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
+              type="button"
               onClick={() => setIsListPropertyOpen(true)}
-              className="bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center space-x-1.5"
+              className="min-h-[44px] bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-sm press-scale transition-all flex items-center space-x-1.5"
             >
               <PlusCircle className="w-3.5 h-3.5 text-sand-300" />
               <span>List Your Property (₹0 Fee)</span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 setSelectedMealFilter('all');
                 resetFilters();
               }}
-              className="bg-ivory-200 hover:bg-ivory-300 text-charcoal-700 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5"
+              className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-xs font-semibold press-scale transition-all flex items-center space-x-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset All Filters</span>

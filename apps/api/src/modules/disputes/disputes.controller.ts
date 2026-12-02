@@ -17,6 +17,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import { DisputesService } from './disputes.service';
@@ -72,6 +73,7 @@ export class DisputesController {
   }
 
   @Patch(':id/resolve')
+  @Roles('admin')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resolve a rental dispute with binding decision (Admin only)' })
   @ApiResponse({ status: 200, type: DisputeResponseDto })

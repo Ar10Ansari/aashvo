@@ -577,6 +577,8 @@ model Property {
   verification      PropertyVerification?
 
   @@index([status, city, category])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([status, category, familyLivesOnProperty])
   @@index([ownerId])
   @@index([rentAmount])
   @@index([lastAvailabilityCheck(sort: Desc)])
@@ -643,6 +645,7 @@ model FlatmateProfile {
   safetyReports    SafetyReport[]
 
   @@index([city, budgetMax])
+  @@index([isPublished, discoveryHidden, createdAt(sort: Desc)])
   @@map("flatmate_profiles")
 }
 
@@ -824,6 +827,7 @@ model RentalDispute {
 
   @@index([agreementId, status])
   @@index([initiatorId])
+  @@index([respondentId])
   @@index([status])
   @@map("rental_disputes")
 }
@@ -1005,7 +1009,7 @@ model FlatmateInterest {
   targetUser Profile @relation("ReceivedFlatmateInterests", fields: [targetUserId], references: [id], onDelete: Cascade)
 
   @@unique([senderId, targetUserId])
-  @@index([targetUserId, interestType])
+  @@index([targetUserId, interestType, createdAt(sort: Desc)])
   @@index([senderId, createdAt(sort: Desc)])
   @@map("flatmate_interests")
 }
@@ -1165,6 +1169,7 @@ model UserNotification {
   user Profile @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, read, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
   @@map("user_notifications")
 }
 

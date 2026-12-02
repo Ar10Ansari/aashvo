@@ -22,6 +22,7 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import {
+  FlatmatesService,
   toPrismaFoodHabit,
   toPrismaSleepRoutine,
 } from '../flatmates/flatmates.service';
@@ -65,6 +66,7 @@ export class ProfilesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly flatmatesService: FlatmatesService,
   ) {}
 
   private toUserView(profile: Profile): UserProfileResponseDto {
@@ -145,10 +147,13 @@ export class ProfilesService {
       });
     }
 
-    if (dto.phoneNumber && dto.phoneNumber !== existing.phoneNumber) {
+    const nextPhone = dto.phoneNumber !== undefined ? dto.phoneNumber.trim() : undefined;
+    const phoneChanged = nextPhone !== undefined && nextPhone !== existing.phoneNumber;
+
+    if (phoneChanged && nextPhone) {
       const duplicatePhone = await this.prisma.profile.findFirst({
         where: {
-          phoneNumber: dto.phoneNumber,
+          phoneNumber: nextPhone,
           id: { not: userId },
         },
       });
@@ -161,29 +166,49 @@ export class ProfilesService {
       }
     }
 
-    const updated = await this.prisma.profile.update({
-      where: { id: userId },
-      data: {
-        ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
-        ...(dto.phoneNumber !== undefined ? { phoneNumber: dto.phoneNumber.trim() } : {}),
-        ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
-        ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl.trim() } : {}),
-      },
-    });
+    let updated: Profile;
+    try {
+      updated = await this.prisma.$transaction(async (tx) => {
+        const nextProfile = await tx.profile.update({
+          where: { id: userId },
+          data: {
+            ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+            ...(nextPhone !== undefined ? { phoneNumber: nextPhone } : {}),
+            ...(phoneChanged ? { phoneVerified: false } : {}),
+            ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
+            ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl.trim() } : {}),
+          },
+        });
 
-    await this.audit.record({
-      actorId: userId,
-      actorRole: existing.role as UserRole,
-      eventType: 'profile.updated',
-      entityType: 'profile',
-      entityId: userId,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: {
-        updatedFields: Object.keys(dto),
-      },
-    });
+        await this.audit.record(
+          {
+            actorId: userId,
+            actorRole: existing.role as UserRole,
+            eventType: 'profile.updated',
+            entityType: 'profile',
+            entityId: userId,
+            outcome: 'success',
+            ipAddress: meta?.ipAddress,
+            requestId: meta?.requestId,
+            metadata: {
+              updatedFields: Object.keys(dto),
+              ...(phoneChanged ? { phoneVerificationReset: true } : {}),
+            },
+          },
+          tx,
+        );
+
+        return nextProfile;
+      });
+    } catch (err: unknown) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'This phone number is already registered to another account.',
+        });
+      }
+      throw err;
+    }
 
     return this.toUserView(updated);
   }
@@ -191,9 +216,21 @@ export class ProfilesService {
   async getPublicProfile(userId: string): Promise<PublicProfileResponseDto> {
     const profile = await this.prisma.profile.findUnique({
       where: { id: userId },
+      include: {
+        user: {
+          select: {
+            accountStatus: true,
+            deletedAt: true,
+          },
+        },
+      },
     });
 
-    if (!profile) {
+    if (
+      !profile ||
+      profile.user.accountStatus !== 'active' ||
+      profile.user.deletedAt !== null
+    ) {
       throw new NotFoundException({
         code: ERROR_CODES.NOT_FOUND,
         message: 'Profile not found.',
@@ -260,79 +297,85 @@ export class ProfilesService {
 
     const dbType = dto.profileType as DBMarketplaceProfileType;
 
-    // Ensure default flatmate_seeker exists if creating another persona
-    if (dbType !== DBMarketplaceProfileType.flatmate_seeker) {
-      const defaultSeeker = await this.prisma.marketplaceProfile.findUnique({
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Ensure default flatmate_seeker exists if creating another persona
+      if (dbType !== DBMarketplaceProfileType.flatmate_seeker) {
+        const defaultSeeker = await tx.marketplaceProfile.findUnique({
+          where: {
+            userId_profileType: {
+              userId,
+              profileType: DBMarketplaceProfileType.flatmate_seeker,
+            },
+          },
+        });
+        if (!defaultSeeker) {
+          await tx.marketplaceProfile.create({
+            data: {
+              userId,
+              profileType: DBMarketplaceProfileType.flatmate_seeker,
+              status: DBMarketplaceProfileStatus.draft,
+              isCurrentActive: false,
+              displayName: profile.fullName,
+              completionPercent: 30,
+            },
+          });
+        }
+      }
+
+      const existing = await tx.marketplaceProfile.findUnique({
         where: {
           userId_profileType: {
             userId,
-            profileType: DBMarketplaceProfileType.flatmate_seeker,
+            profileType: dbType,
           },
         },
       });
-      if (!defaultSeeker) {
-        await this.prisma.marketplaceProfile.create({
+
+      if (existing) {
+        const updated = await tx.marketplaceProfile.update({
+          where: { id: existing.id },
           data: {
-            userId,
-            profileType: DBMarketplaceProfileType.flatmate_seeker,
-            status: DBMarketplaceProfileStatus.draft,
-            isCurrentActive: false,
-            displayName: profile.fullName,
-            completionPercent: 30,
+            status: DBMarketplaceProfileStatus.active,
+            displayName: dto.displayName?.trim() || existing.displayName,
+            metadata: dto.metadata
+              ? { ...(existing.metadata as object), ...dto.metadata }
+              : (existing.metadata as Prisma.InputJsonValue),
           },
         });
+        return updated;
       }
-    }
 
-    const existing = await this.prisma.marketplaceProfile.findUnique({
-      where: {
-        userId_profileType: {
+      const count = await tx.marketplaceProfile.count({ where: { userId } });
+      const isFirst = count === 0;
+
+      const created = await tx.marketplaceProfile.create({
+        data: {
           userId,
           profileType: dbType,
-        },
-      },
-    });
-
-    if (existing) {
-      // Reactivate or update
-      const updated = await this.prisma.marketplaceProfile.update({
-        where: { id: existing.id },
-        data: {
           status: DBMarketplaceProfileStatus.active,
-          displayName: dto.displayName?.trim() || existing.displayName,
-          metadata: dto.metadata
-            ? { ...(existing.metadata as object), ...dto.metadata }
-            : (existing.metadata as Prisma.InputJsonValue),
+          isCurrentActive: isFirst,
+          displayName: dto.displayName?.trim() || profile.fullName,
+          metadata: dto.metadata || {},
+          completionPercent: 50,
         },
       });
-      return this.toMarketplaceView(updated);
-    }
 
-    const count = await this.prisma.marketplaceProfile.count({ where: { userId } });
-    const isFirst = count === 0;
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'marketplace_profile.created',
+          entityType: 'marketplace_profile',
+          entityId: created.id,
+          outcome: 'success',
+          metadata: { profileType: dto.profileType },
+        },
+        tx,
+      );
 
-    const created = await this.prisma.marketplaceProfile.create({
-      data: {
-        userId,
-        profileType: dbType,
-        status: DBMarketplaceProfileStatus.active,
-        isCurrentActive: isFirst,
-        displayName: dto.displayName?.trim() || profile.fullName,
-        metadata: dto.metadata || {},
-        completionPercent: 50,
-      },
+      return created;
     });
 
-    await this.audit.record({
-      actorId: userId,
-      eventType: 'marketplace_profile.created',
-      entityType: 'marketplace_profile',
-      entityId: created.id,
-      outcome: 'success',
-      metadata: { profileType: dto.profileType },
-    });
-
-    return this.toMarketplaceView(created);
+    return this.toMarketplaceView(result);
   }
 
   async updateMarketplaceProfile(
@@ -377,53 +420,53 @@ export class ProfilesService {
   ): Promise<MarketplaceProfileResponseDto> {
     const dbType = profileType as DBMarketplaceProfileType;
 
-    let target = await this.prisma.marketplaceProfile.findUnique({
-      where: {
-        userId_profileType: {
-          userId,
-          profileType: dbType,
-        },
-      },
-    });
-
-    if (!target) {
-      // Auto-create on switch
-      const parent = await this.prisma.profile.findUniqueOrThrow({ where: { id: userId } });
-      target = await this.prisma.marketplaceProfile.create({
-        data: {
-          userId,
-          profileType: dbType,
-          status: DBMarketplaceProfileStatus.active,
-          isCurrentActive: true,
-          displayName: parent.fullName,
-          completionPercent: 50,
+    const activeProfile = await this.prisma.$transaction(async (tx) => {
+      let target = await tx.marketplaceProfile.findUnique({
+        where: {
+          userId_profileType: {
+            userId,
+            profileType: dbType,
+          },
         },
       });
-    }
 
-    // Set other profiles isCurrentActive = false, this one = true
-    await this.prisma.$transaction([
-      this.prisma.marketplaceProfile.updateMany({
+      if (!target) {
+        const parent = await tx.profile.findUniqueOrThrow({ where: { id: userId } });
+        target = await tx.marketplaceProfile.create({
+          data: {
+            userId,
+            profileType: dbType,
+            status: DBMarketplaceProfileStatus.active,
+            isCurrentActive: true,
+            displayName: parent.fullName,
+            completionPercent: 50,
+          },
+        });
+      }
+
+      await tx.marketplaceProfile.updateMany({
         where: { userId, id: { not: target.id } },
         data: { isCurrentActive: false },
-      }),
-      this.prisma.marketplaceProfile.update({
+      });
+
+      const nextActive = await tx.marketplaceProfile.update({
         where: { id: target.id },
         data: { isCurrentActive: true },
-      }),
-    ]);
+      });
 
-    const activeProfile = await this.prisma.marketplaceProfile.findUniqueOrThrow({
-      where: { id: target.id },
-    });
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'marketplace_profile.switched',
+          entityType: 'marketplace_profile',
+          entityId: nextActive.id,
+          outcome: 'success',
+          metadata: { profileType },
+        },
+        tx,
+      );
 
-    await this.audit.record({
-      actorId: userId,
-      eventType: 'marketplace_profile.switched',
-      entityType: 'marketplace_profile',
-      entityId: activeProfile.id,
-      outcome: 'success',
-      metadata: { profileType },
+      return nextActive;
     });
 
     return this.toMarketplaceView(activeProfile);
@@ -540,128 +583,134 @@ export class ProfilesService {
       });
     }
 
-    // 1. Update Profile entity
-    await this.prisma.profile.update({
-      where: { id: userId },
-      data: {
-        fullName: dto.fullName.trim(),
-        bio: dto.bio.trim(),
-        ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl.trim() } : {}),
-      },
-    });
-
     const isPublished = Boolean(dto.publishImmediately);
     const discoveryHidden = !isPublished;
 
-    // 2. Upsert FlatmateProfile entity
-    const flatmate = await this.prisma.flatmateProfile.upsert({
-      where: { userId },
-      create: {
-        userId,
-        occupation: dto.profession.trim(),
-        age: dto.age,
-        gender: dto.gender?.trim() || 'unspecified',
-        hasRoom: Boolean(dto.hasRoom),
-        intentions: (dto.intentions as any) || [],
-        roomDetails: dto.roomDetails?.trim() || null,
-        targetLocalities: dto.targetLocalities || [],
-        city: dto.city.trim(),
-        state: dto.state?.trim() || 'Haryana',
-        country: dto.country?.trim() || 'India',
-        budgetMin: dto.budgetMin ? new Prisma.Decimal(dto.budgetMin) : new Prisma.Decimal(0),
-        budgetMax: new Prisma.Decimal(dto.budgetMax),
-        moveInDate: dto.moveInDate?.trim() || null,
-        moveInFlexible: dto.moveInFlexible !== false,
-        roomType: (dto.roomType as any) || null,
-        furnishing: (dto.furnishing as any) || null,
-        foodHabit: toPrismaFoodHabit(dto.foodHabit),
-        sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
-        cleanliness: toPrismaCleanliness(dto.cleanliness),
-        petFriendly: Boolean(dto.petFriendly),
-        smoking: dto.smoking.trim(),
-        drinking: dto.drinking?.trim() || 'Prefer not to say',
-        bio: dto.bio.trim(),
-        interests: dto.interests || [],
-        languages: dto.languages || [],
-        collegeOrWorkplace: dto.collegeOrWorkplace?.trim() || null,
-        socialLifestyle: dto.socialLifestyle?.trim() || null,
-        wfhHabits: dto.wfhHabits?.trim() || null,
-        noiseTolerance: dto.noiseTolerance?.trim() || null,
-        verified: profile.idVerified,
-        isPublished,
-        discoveryHidden,
-      },
-      update: {
-        occupation: dto.profession.trim(),
-        age: dto.age,
-        gender: dto.gender?.trim() || 'unspecified',
-        hasRoom: Boolean(dto.hasRoom),
-        intentions: (dto.intentions as any) || [],
-        roomDetails: dto.roomDetails?.trim() || null,
-        targetLocalities: dto.targetLocalities || [],
-        city: dto.city.trim(),
-        state: dto.state?.trim() || 'Haryana',
-        country: dto.country?.trim() || 'India',
-        budgetMin: dto.budgetMin ? new Prisma.Decimal(dto.budgetMin) : new Prisma.Decimal(0),
-        budgetMax: new Prisma.Decimal(dto.budgetMax),
-        moveInDate: dto.moveInDate?.trim() || null,
-        moveInFlexible: dto.moveInFlexible !== false,
-        roomType: (dto.roomType as any) || null,
-        furnishing: (dto.furnishing as any) || null,
-        foodHabit: toPrismaFoodHabit(dto.foodHabit),
-        sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
-        cleanliness: toPrismaCleanliness(dto.cleanliness),
-        petFriendly: Boolean(dto.petFriendly),
-        smoking: dto.smoking.trim(),
-        drinking: dto.drinking?.trim() || 'Prefer not to say',
-        bio: dto.bio.trim(),
-        interests: dto.interests || [],
-        languages: dto.languages || [],
-        collegeOrWorkplace: dto.collegeOrWorkplace?.trim() || null,
-        socialLifestyle: dto.socialLifestyle?.trim() || null,
-        wfhHabits: dto.wfhHabits?.trim() || null,
-        noiseTolerance: dto.noiseTolerance?.trim() || null,
-        isPublished,
-        discoveryHidden,
-      },
-    });
+    const { marketplaceProfile, completion } = await this.prisma.$transaction(async (tx) => {
+      // 1. Update Profile entity
+      const updatedProfile = await tx.profile.update({
+        where: { id: userId },
+        data: {
+          fullName: dto.fullName.trim(),
+          bio: dto.bio.trim(),
+          ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl.trim() } : {}),
+        },
+      });
 
-    const updatedProfile = await this.prisma.profile.findUniqueOrThrow({
-      where: { id: userId },
-    });
-    const completion = this.calculateBreakdown(updatedProfile, flatmate);
+      // 2. Upsert FlatmateProfile entity
+      const flatmate = await tx.flatmateProfile.upsert({
+        where: { userId },
+        create: {
+          userId,
+          occupation: dto.profession.trim(),
+          age: dto.age,
+          gender: dto.gender?.trim() || 'unspecified',
+          hasRoom: Boolean(dto.hasRoom),
+          intentions: (dto.intentions as any) || [],
+          roomDetails: dto.roomDetails?.trim() || null,
+          targetLocalities: dto.targetLocalities || [],
+          city: dto.city.trim(),
+          state: dto.state?.trim() || 'Haryana',
+          country: dto.country?.trim() || 'India',
+          budgetMin: dto.budgetMin ? new Prisma.Decimal(dto.budgetMin) : new Prisma.Decimal(0),
+          budgetMax: new Prisma.Decimal(dto.budgetMax),
+          moveInDate: dto.moveInDate?.trim() || null,
+          moveInFlexible: dto.moveInFlexible !== false,
+          roomType: (dto.roomType as any) || null,
+          furnishing: (dto.furnishing as any) || null,
+          foodHabit: toPrismaFoodHabit(dto.foodHabit),
+          sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
+          cleanliness: toPrismaCleanliness(dto.cleanliness),
+          petFriendly: Boolean(dto.petFriendly),
+          smoking: dto.smoking.trim(),
+          drinking: dto.drinking?.trim() || 'Prefer not to say',
+          bio: dto.bio.trim(),
+          interests: dto.interests || [],
+          languages: dto.languages || [],
+          collegeOrWorkplace: dto.collegeOrWorkplace?.trim() || null,
+          socialLifestyle: dto.socialLifestyle?.trim() || null,
+          wfhHabits: dto.wfhHabits?.trim() || null,
+          noiseTolerance: dto.noiseTolerance?.trim() || null,
+          verified: profile.idVerified,
+          isPublished,
+          discoveryHidden,
+        },
+        update: {
+          occupation: dto.profession.trim(),
+          age: dto.age,
+          gender: dto.gender?.trim() || 'unspecified',
+          hasRoom: Boolean(dto.hasRoom),
+          intentions: (dto.intentions as any) || [],
+          roomDetails: dto.roomDetails?.trim() || null,
+          targetLocalities: dto.targetLocalities || [],
+          city: dto.city.trim(),
+          state: dto.state?.trim() || 'Haryana',
+          country: dto.country?.trim() || 'India',
+          budgetMin: dto.budgetMin ? new Prisma.Decimal(dto.budgetMin) : new Prisma.Decimal(0),
+          budgetMax: new Prisma.Decimal(dto.budgetMax),
+          moveInDate: dto.moveInDate?.trim() || null,
+          moveInFlexible: dto.moveInFlexible !== false,
+          roomType: (dto.roomType as any) || null,
+          furnishing: (dto.furnishing as any) || null,
+          foodHabit: toPrismaFoodHabit(dto.foodHabit),
+          sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
+          cleanliness: toPrismaCleanliness(dto.cleanliness),
+          petFriendly: Boolean(dto.petFriendly),
+          smoking: dto.smoking.trim(),
+          drinking: dto.drinking?.trim() || 'Prefer not to say',
+          bio: dto.bio.trim(),
+          interests: dto.interests || [],
+          languages: dto.languages || [],
+          collegeOrWorkplace: dto.collegeOrWorkplace?.trim() || null,
+          socialLifestyle: dto.socialLifestyle?.trim() || null,
+          wfhHabits: dto.wfhHabits?.trim() || null,
+          noiseTolerance: dto.noiseTolerance?.trim() || null,
+          isPublished,
+          discoveryHidden,
+        },
+      });
 
-    // 3. Upsert MarketplaceProfile for flatmate_seeker
-    const marketplaceProfile = await this.prisma.marketplaceProfile.upsert({
-      where: {
-        userId_profileType: {
+      const nextCompletion = this.calculateBreakdown(updatedProfile, flatmate);
+
+      // 3. Upsert MarketplaceProfile for flatmate_seeker
+      const mp = await tx.marketplaceProfile.upsert({
+        where: {
+          userId_profileType: {
+            userId,
+            profileType: DBMarketplaceProfileType.flatmate_seeker,
+          },
+        },
+        create: {
           userId,
           profileType: DBMarketplaceProfileType.flatmate_seeker,
+          status: isPublished ? DBMarketplaceProfileStatus.active : DBMarketplaceProfileStatus.draft,
+          isCurrentActive: true,
+          displayName: dto.fullName.trim(),
+          completionPercent: nextCompletion.totalPercent,
         },
-      },
-      create: {
-        userId,
-        profileType: DBMarketplaceProfileType.flatmate_seeker,
-        status: isPublished ? DBMarketplaceProfileStatus.active : DBMarketplaceProfileStatus.draft,
-        isCurrentActive: true,
-        displayName: dto.fullName.trim(),
-        completionPercent: completion.totalPercent,
-      },
-      update: {
-        status: isPublished ? DBMarketplaceProfileStatus.active : DBMarketplaceProfileStatus.draft,
-        completionPercent: completion.totalPercent,
-        displayName: dto.fullName.trim(),
-      },
+        update: {
+          status: isPublished ? DBMarketplaceProfileStatus.active : DBMarketplaceProfileStatus.draft,
+          completionPercent: nextCompletion.totalPercent,
+          displayName: dto.fullName.trim(),
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: isPublished ? 'profile.published' : 'profile.draft_saved',
+          entityType: 'marketplace_profile',
+          entityId: mp.id,
+          outcome: 'success',
+          metadata: { completionPercent: nextCompletion.totalPercent },
+        },
+        tx,
+      );
+
+      return { marketplaceProfile: mp, completion: nextCompletion };
     });
 
-    await this.audit.record({
-      actorId: userId,
-      eventType: isPublished ? 'profile.published' : 'profile.draft_saved',
-      entityType: 'marketplace_profile',
-      entityId: marketplaceProfile.id,
-      outcome: 'success',
-      metadata: { completionPercent: completion.totalPercent },
-    });
+    this.flatmatesService.clearSearchCache();
 
     return {
       marketplaceProfile: this.toMarketplaceView(marketplaceProfile),
@@ -698,29 +747,37 @@ export class ProfilesService {
       });
     }
 
-    await this.prisma.flatmateProfile.update({
-      where: { userId },
-      data: {
-        isPublished: true,
-        discoveryHidden: false,
-      },
+    const flatmateId = profile.flatmateProfile.id;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.flatmateProfile.update({
+        where: { userId },
+        data: {
+          isPublished: true,
+          discoveryHidden: false,
+        },
+      });
+
+      await tx.marketplaceProfile.updateMany({
+        where: { userId, profileType: DBMarketplaceProfileType.flatmate_seeker },
+        data: {
+          status: DBMarketplaceProfileStatus.active,
+          completionPercent: breakdown.totalPercent,
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'profile.published',
+          entityType: 'flatmate_profile',
+          entityId: flatmateId,
+          outcome: 'success',
+        },
+        tx,
+      );
     });
 
-    await this.prisma.marketplaceProfile.updateMany({
-      where: { userId, profileType: DBMarketplaceProfileType.flatmate_seeker },
-      data: {
-        status: DBMarketplaceProfileStatus.active,
-        completionPercent: breakdown.totalPercent,
-      },
-    });
-
-    await this.audit.record({
-      actorId: userId,
-      eventType: 'profile.published',
-      entityType: 'flatmate_profile',
-      entityId: profile.flatmateProfile.id,
-      outcome: 'success',
-    });
+    this.flatmatesService.clearSearchCache();
 
     return {
       ...breakdown,
@@ -741,17 +798,33 @@ export class ProfilesService {
       });
     }
 
-    await this.prisma.flatmateProfile.update({
-      where: { userId },
-      data: {
-        discoveryHidden: true,
-      },
+    const flatmateId = profile.flatmateProfile.id;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.flatmateProfile.update({
+        where: { userId },
+        data: {
+          discoveryHidden: true,
+        },
+      });
+
+      await tx.marketplaceProfile.updateMany({
+        where: { userId, profileType: DBMarketplaceProfileType.flatmate_seeker },
+        data: { status: DBMarketplaceProfileStatus.paused },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'profile.paused',
+          entityType: 'flatmate_profile',
+          entityId: flatmateId,
+          outcome: 'success',
+        },
+        tx,
+      );
     });
 
-    await this.prisma.marketplaceProfile.updateMany({
-      where: { userId, profileType: DBMarketplaceProfileType.flatmate_seeker },
-      data: { status: DBMarketplaceProfileStatus.paused },
-    });
+    this.flatmatesService.clearSearchCache();
 
     const breakdown = this.calculateBreakdown(profile, profile.flatmateProfile);
     return breakdown;

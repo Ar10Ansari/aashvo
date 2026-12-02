@@ -71,6 +71,93 @@
         ]
       }
     },
+    "/api/v1/auth/google": {
+      "post": {
+        "operationId": "AuthController_googleAuth",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleAuthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Google token or unverified email"
+          },
+          "401": {
+            "description": "Expired or untrusted Google token"
+          },
+          "409": {
+            "description": "Account with email already exists; existing credentials required"
+          }
+        },
+        "summary": "Sign in or register with verified Google OAuth ID token",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/api/v1/auth/google/link": {
+      "post": {
+        "operationId": "AuthController_linkGoogle",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleAuthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Google email does not match user email or unverified"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Google account already linked to another user"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Link verified Google account to currently authenticated user",
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
     "/api/v1/auth/refresh": {
       "post": {
         "operationId": "AuthController_refresh",
@@ -366,7 +453,7 @@
         ],
         "summary": "Get authoritative profile for currently authenticated user",
         "tags": [
-          "Profiles"
+          "Profiles & Personas"
         ]
       },
       "patch": {
@@ -404,7 +491,266 @@
         ],
         "summary": "Update profile details (name, phone, bio, avatar) for authenticated user",
         "tags": [
-          "Profiles"
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/marketplace": {
+      "get": {
+        "operationId": "ProfilesController_getMyMarketplaceProfiles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketplaceProfileResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get all marketplace profiles (personas) for current user",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      },
+      "post": {
+        "operationId": "ProfilesController_createMarketplaceProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMarketplaceProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceProfileResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create or activate a new marketplace profile persona",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/marketplace/{type}": {
+      "patch": {
+        "operationId": "ProfilesController_updateMarketplaceProfile",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMarketplaceProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceProfileResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update a specific marketplace profile persona",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/marketplace/switch": {
+      "post": {
+        "operationId": "ProfilesController_switchActiveProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchMarketplaceProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceProfileResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Switch current active marketplace profile without logging out",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/onboarding": {
+      "post": {
+        "operationId": "ProfilesController_saveOnboarding",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalOnboardingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Onboarding data saved successfully"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Save multi-step progressive onboarding profile as draft or publish",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/completion": {
+      "get": {
+        "operationId": "ProfilesController_getCompletion",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileCompletionBreakdownDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get profile completion breakdown, percentage, and missing fields",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/publish": {
+      "post": {
+        "operationId": "ProfilesController_publishProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileCompletionBreakdownDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Publish completed flatmate profile to Aashvo Connect discovery",
+        "tags": [
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/profiles/pause": {
+      "post": {
+        "operationId": "ProfilesController_pauseProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileCompletionBreakdownDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Pause flatmate profile from Aashvo Connect discovery",
+        "tags": [
+          "Profiles & Personas"
         ]
       }
     },
@@ -438,7 +784,278 @@
         },
         "summary": "Get sanitized public profile view for any user",
         "tags": [
-          "Profiles"
+          "Profiles & Personas"
+        ]
+      }
+    },
+    "/api/v1/flatmates": {
+      "get": {
+        "operationId": "FlatmatesController_searchFlatmates",
+        "parameters": [
+          {
+            "name": "city",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Gurugram",
+              "type": "string"
+            }
+          },
+          {
+            "name": "locality",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Cyber City",
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Female",
+              "type": "string"
+            }
+          },
+          {
+            "name": "foodHabit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Vegetarian",
+                "Non-Vegetarian",
+                "Eggetarian",
+                "Vegan"
+              ]
+            }
+          },
+          {
+            "name": "sleepRoutine",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Early Bird",
+                "Night Owl",
+                "Flexible"
+              ]
+            }
+          },
+          {
+            "name": "cleanliness",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Spotless",
+                "Moderate",
+                "Relaxed"
+              ]
+            }
+          },
+          {
+            "name": "maxBudget",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": 25000,
+              "type": "number"
+            }
+          },
+          {
+            "name": "hasRoom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "example": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedFlatmatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Search flatmate candidates and room-sharing listings across Indian cities",
+        "tags": [
+          "Flatmates & Shared Living"
+        ]
+      }
+    },
+    "/api/v1/flatmates/me": {
+      "get": {
+        "operationId": "FlatmatesController_getMyProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get current authenticated user’s flatmate profile",
+        "tags": [
+          "Flatmates & Shared Living"
+        ]
+      },
+      "post": {
+        "operationId": "FlatmatesController_createProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFlatmateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed or applicant is under 18"
+          },
+          "409": {
+            "description": "Flatmate profile already exists"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Create a flatmate discovery profile for current user",
+        "tags": [
+          "Flatmates & Shared Living"
+        ]
+      },
+      "patch": {
+        "operationId": "FlatmatesController_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFlatmateProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Flatmate profile not found"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Update flatmate discovery preferences and budget for current user",
+        "tags": [
+          "Flatmates & Shared Living"
+        ]
+      }
+    },
+    "/api/v1/flatmates/{id}": {
+      "get": {
+        "operationId": "FlatmatesController_getProfileById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Flatmate profile not found"
+          }
+        },
+        "summary": "Get detailed flatmate profile with lifestyle compatibility score",
+        "tags": [
+          "Flatmates & Shared Living"
         ]
       }
     },
@@ -1318,249 +1935,73 @@
         ]
       }
     },
-    "/api/v1/flatmates": {
-      "get": {
-        "operationId": "FlatmatesController_searchFlatmates",
+    "/api/v1/media/local-upload/{bucket}/{encodedKey}": {
+      "put": {
+        "operationId": "MediaController_uploadLocalObject",
         "parameters": [
           {
-            "name": "city",
-            "required": false,
-            "in": "query",
+            "name": "bucket",
+            "required": true,
+            "in": "path",
             "schema": {
-              "example": "Gurugram",
               "type": "string"
             }
           },
           {
-            "name": "locality",
-            "required": false,
-            "in": "query",
+            "name": "encodedKey",
+            "required": true,
+            "in": "path",
             "schema": {
-              "example": "Cyber City",
               "type": "string"
             }
           },
           {
-            "name": "gender",
-            "required": false,
+            "name": "exp",
+            "required": true,
             "in": "query",
             "schema": {
-              "example": "Female",
               "type": "string"
             }
           },
           {
-            "name": "foodHabit",
-            "required": false,
+            "name": "sig",
+            "required": true,
             "in": "query",
             "schema": {
-              "type": "string",
-              "enum": [
-                "Vegetarian",
-                "Non-Vegetarian",
-                "Eggetarian",
-                "Vegan"
-              ]
-            }
-          },
-          {
-            "name": "sleepRoutine",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Early Bird",
-                "Night Owl",
-                "Flexible"
-              ]
-            }
-          },
-          {
-            "name": "cleanliness",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "Spotless",
-                "Moderate",
-                "Relaxed"
-              ]
-            }
-          },
-          {
-            "name": "maxBudget",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": 25000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "hasRoom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": false,
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "default": 20,
-              "example": 20,
-              "type": "number"
+              "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginatedFlatmatesResponseDto"
-                }
-              }
-            }
+            "description": ""
           }
         },
-        "summary": "Search flatmate candidates and room-sharing listings across Indian cities",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Signed local storage upload target when STORAGE_PROVIDER=local",
         "tags": [
-          "Flatmates & Shared Living"
+          "Media & Storage"
         ]
       }
     },
-    "/api/v1/flatmates/me": {
+    "/api/v1/media/public-media/{bucket}/{encodedKey}": {
       "get": {
-        "operationId": "FlatmatesController_getMyProfile",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Profile not found"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Get current authenticated user’s flatmate profile",
-        "tags": [
-          "Flatmates & Shared Living"
-        ]
-      },
-      "post": {
-        "operationId": "FlatmatesController_createProfile",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateFlatmateProfileDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation failed or applicant is under 18"
-          },
-          "409": {
-            "description": "Flatmate profile already exists"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Create a flatmate discovery profile for current user",
-        "tags": [
-          "Flatmates & Shared Living"
-        ]
-      },
-      "patch": {
-        "operationId": "FlatmatesController_updateProfile",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateFlatmateProfileDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Flatmate profile not found"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "summary": "Update flatmate discovery preferences and budget for current user",
-        "tags": [
-          "Flatmates & Shared Living"
-        ]
-      }
-    },
-    "/api/v1/flatmates/{id}": {
-      "get": {
-        "operationId": "FlatmatesController_getProfileById",
+        "operationId": "MediaController_getLocalPublicMedia",
         "parameters": [
           {
-            "name": "id",
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "encodedKey",
             "required": true,
             "in": "path",
             "schema": {
@@ -1570,28 +2011,124 @@
         ],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FlatmateProfileResponseDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Flatmate profile not found"
+            "description": ""
           }
         },
-        "summary": "Get detailed flatmate profile with lifestyle compatibility score",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Serve verified public media asset when STORAGE_PROVIDER=local",
         "tags": [
-          "Flatmates & Shared Living"
+          "Media & Storage"
         ]
       }
     },
-    "/api/v1/connect/discover": {
+    "/api/v1/media/private-download/{bucket}/{encodedKey}": {
       "get": {
-        "operationId": "ConnectController_discover",
+        "operationId": "MediaController_downloadLocalPrivateMedia",
+        "parameters": [
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "encodedKey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Serve short-lived HMAC-signed private document when STORAGE_PROVIDER=local",
+        "tags": [
+          "Media & Storage"
+        ]
+      }
+    },
+    "/api/v1/connect/preferences": {
+      "get": {
+        "operationId": "ConnectController_getPreferences",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Matching preferences"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get current user personalized matching weights & priorities",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      },
+      "put": {
+        "operationId": "ConnectController_updatePreferences",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMatchingPreferencesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated matching preferences"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update personalized matching weights & priorities",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
+    "/api/v1/connect/candidates": {
+      "get": {
+        "operationId": "ConnectController_discover[0]",
         "parameters": [],
         "responses": {
           "200": {
@@ -1609,9 +2146,59 @@
         ]
       }
     },
+    "/api/v1/connect/discover": {
+      "get": {
+        "operationId": "ConnectController_discover[1]",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List of compatible candidate flatmate profiles"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Discover compatible flatmate profiles for swipe discovery",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
+    "/api/v1/connect/swipe": {
+      "post": {
+        "operationId": "ConnectController_swipe[0]",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSwipeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Swipe recorded; returns mutual match if reciprocal like exists"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Express interest (swipe right) or pass on a candidate profile",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
     "/api/v1/connect/interests": {
       "post": {
-        "operationId": "ConnectController_swipe",
+        "operationId": "ConnectController_swipe[1]",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -1689,6 +2276,46 @@
         ]
       }
     },
+    "/api/v1/connect/likes/received": {
+      "get": {
+        "operationId": "ConnectController_getIncomingLikes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List of incoming likes"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all incoming likes received from other users",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
+    "/api/v1/connect/likes/sent": {
+      "get": {
+        "operationId": "ConnectController_getOutgoingLikes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "List of outgoing likes"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all outgoing likes sent by the current user",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
     "/api/v1/connect/matches": {
       "get": {
         "operationId": "ConnectController_getMatches",
@@ -1704,6 +2331,45 @@
           }
         ],
         "summary": "Get all active mutual flatmate matches for current user",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
+    "/api/v1/connect/matches/{id}/unmatch": {
+      "post": {
+        "operationId": "ConnectController_unmatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnmatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successfully unmatched"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unmatch an active mutual match",
         "tags": [
           "Aashvo Connect (Flatmate Matching)"
         ]
@@ -1843,6 +2509,36 @@
         ]
       }
     },
+    "/api/v1/connect/block": {
+      "post": {
+        "operationId": "ConnectController_blockUserBody",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockUserBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User blocked"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Block a user by body payload to prevent future discovery",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
     "/api/v1/connect/users/{id}/report": {
       "post": {
         "operationId": "ConnectController_reportUser",
@@ -1877,6 +2573,36 @@
           }
         ],
         "summary": "Report a user for safety/moderation review",
+        "tags": [
+          "Aashvo Connect (Flatmate Matching)"
+        ]
+      }
+    },
+    "/api/v1/connect/report": {
+      "post": {
+        "operationId": "ConnectController_reportUserBody",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportUserBodyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "User reported"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report a user by body payload for safety/moderation review",
         "tags": [
           "Aashvo Connect (Flatmate Matching)"
         ]
@@ -3029,6 +3755,31 @@
         ]
       }
     },
+    "/api/v1/support/tickets/reports": {
+      "post": {
+        "operationId": "SupportController_submitSafetyReport",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSafetyReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Safety report submitted successfully"
+          }
+        },
+        "summary": "Submit a safety or listing violation report (Public / Guest / Authenticated)",
+        "tags": [
+          "Customer Support & Assistance"
+        ]
+      }
+    },
     "/api/v1/support/tickets/mine": {
       "get": {
         "operationId": "SupportController_getMyTickets",
@@ -3205,6 +3956,31 @@
         ]
       }
     },
+    "/api/v1/support/reports": {
+      "post": {
+        "operationId": "SafetyReportsController_submitReport",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSafetyReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Safety report submitted successfully"
+          }
+        },
+        "summary": "Submit a safety or listing violation report (Canonical route)",
+        "tags": [
+          "Safety Reports & Moderation Flags"
+        ]
+      }
+    },
     "/api/v1/saved": {
       "post": {
         "operationId": "SavedController_saveItem",
@@ -3290,6 +4066,43 @@
           }
         ],
         "summary": "Get all saved properties and flatmate profiles for caller",
+        "tags": [
+          "Saved Items & Shortlists"
+        ]
+      }
+    },
+    "/api/v1/saved/{itemType}/{targetId}": {
+      "delete": {
+        "operationId": "SavedController_deleteSavedItemByTypeAndTarget",
+        "parameters": [
+          {
+            "name": "itemType",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "targetId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item removed successfully"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Remove an item from personal shortlist by itemType and targetId",
         "tags": [
           "Saved Items & Shortlists"
         ]
@@ -3616,6 +4429,50 @@
         "tags": [
           "Property Visits & Viewing Scheduling"
         ]
+      },
+      "patch": {
+        "operationId": "VisitsController_rescheduleVisitPatch",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RescheduleVisitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyVisitResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Propose a rescheduled time slot for an appointment (PATCH alias)",
+        "tags": [
+          "Property Visits & Viewing Scheduling"
+        ]
       }
     },
     "/api/v1/notifications": {
@@ -3638,7 +4495,21 @@
             "in": "query",
             "description": "Maximum notifications to fetch",
             "schema": {
+              "minimum": 1,
+              "maximum": 100,
               "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Pagination offset",
+            "schema": {
+              "minimum": 0,
+              "maximum": 5000,
+              "default": 0,
               "type": "number"
             }
           }
@@ -3724,7 +4595,27 @@
     },
     "/api/v1/notifications/read-all": {
       "post": {
-        "operationId": "NotificationsController_markAllAsRead",
+        "operationId": "NotificationsController_markAllAsRead[0]",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "All notifications marked as read"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Mark all caller notifications as read",
+        "tags": [
+          "User Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/mark-all-read": {
+      "post": {
+        "operationId": "NotificationsController_markAllAsRead[1]",
         "parameters": [],
         "responses": {
           "200": {
@@ -3964,6 +4855,30 @@
           "password"
         ]
       },
+      "GoogleAuthDto": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Verified ID token issued by Google Identity Services",
+            "example": "eyJhbGciJSUzI1NiIsImtpZCI6IjEyMzQ1Ni...7g"
+          }
+        },
+        "required": [
+          "idToken"
+        ]
+      },
+      "MessageAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
       "RefreshDto": {
         "type": "object",
         "properties": {
@@ -3984,17 +4899,6 @@
         },
         "required": [
           "token"
-        ]
-      },
-      "MessageAcceptedDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
         ]
       },
       "ResendVerificationDto": {
@@ -4163,6 +5067,384 @@
           }
         }
       },
+      "MarketplaceProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "profileType": {
+            "type": "string",
+            "enum": [
+              "flatmate_seeker",
+              "property_owner",
+              "family_stay_host",
+              "family_stay_seeker"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused"
+            ]
+          },
+          "isCurrentActive": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "object",
+            "nullable": true
+          },
+          "completionPercent": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "profileType",
+          "status",
+          "isCurrentActive",
+          "displayName",
+          "completionPercent",
+          "metadata",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateMarketplaceProfileDto": {
+        "type": "object",
+        "properties": {
+          "profileType": {
+            "type": "string",
+            "enum": [
+              "flatmate_seeker",
+              "property_owner",
+              "family_stay_host",
+              "family_stay_seeker"
+            ],
+            "example": "flatmate_seeker"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "Aarav (Flatmate Seeker)"
+          },
+          "metadata": {
+            "type": "object",
+            "example": {}
+          }
+        },
+        "required": [
+          "profileType"
+        ]
+      },
+      "UpdateMarketplaceProfileDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "example": "Aarav (Property Owner)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused"
+            ],
+            "example": "active"
+          },
+          "metadata": {
+            "type": "object",
+            "example": {}
+          }
+        }
+      },
+      "SwitchMarketplaceProfileDto": {
+        "type": "object",
+        "properties": {
+          "profileType": {
+            "type": "string",
+            "enum": [
+              "flatmate_seeker",
+              "property_owner",
+              "family_stay_host",
+              "family_stay_seeker"
+            ],
+            "example": "flatmate_seeker"
+          }
+        },
+        "required": [
+          "profileType"
+        ]
+      },
+      "PersonalOnboardingDto": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "example": "Aarav Sharma"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "example": "https://example.com/avatar.jpg"
+          },
+          "age": {
+            "type": "number",
+            "example": 22
+          },
+          "gender": {
+            "type": "string",
+            "example": "male"
+          },
+          "profession": {
+            "type": "string",
+            "example": "Working Professional"
+          },
+          "collegeOrWorkplace": {
+            "type": "string",
+            "example": "IIT Delhi / Razorpay"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Calm software engineer who likes quiet weekends and books."
+          },
+          "languages": {
+            "example": [
+              "English",
+              "Hindi"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "interests": {
+            "example": [
+              "Reading",
+              "Yoga",
+              "Tech"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "country": {
+            "type": "string",
+            "example": "India"
+          },
+          "state": {
+            "type": "string",
+            "example": "Haryana"
+          },
+          "city": {
+            "type": "string",
+            "example": "Gurugram"
+          },
+          "targetLocalities": {
+            "example": [
+              "DLF Phase 2",
+              "Cyber City"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "budgetMin": {
+            "type": "number",
+            "example": 12000
+          },
+          "budgetMax": {
+            "type": "number",
+            "example": 25000
+          },
+          "moveInDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "moveInFlexible": {
+            "type": "boolean",
+            "example": true
+          },
+          "roomType": {
+            "type": "string",
+            "enum": [
+              "private_room",
+              "shared_room",
+              "entire_flat"
+            ],
+            "example": "private_room"
+          },
+          "furnishing": {
+            "type": "string",
+            "enum": [
+              "fully_furnished",
+              "semi_furnished",
+              "unfurnished"
+            ],
+            "example": "fully_furnished"
+          },
+          "hasRoom": {
+            "type": "boolean",
+            "example": false
+          },
+          "intentions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "has_room",
+                "needs_room",
+                "team_up"
+              ]
+            }
+          },
+          "roomDetails": {
+            "type": "string",
+            "example": "Master bedroom with attached bathroom"
+          },
+          "foodHabit": {
+            "type": "string",
+            "enum": [
+              "Vegetarian",
+              "Non-Vegetarian",
+              "Eggetarian",
+              "Vegan"
+            ],
+            "example": "Vegetarian"
+          },
+          "sleepRoutine": {
+            "type": "string",
+            "enum": [
+              "Early Bird",
+              "Night Owl",
+              "Flexible"
+            ],
+            "example": "Early Bird"
+          },
+          "cleanliness": {
+            "type": "string",
+            "enum": [
+              "Spotless",
+              "Moderate",
+              "Relaxed"
+            ],
+            "example": "Spotless"
+          },
+          "smoking": {
+            "type": "string",
+            "example": "No"
+          },
+          "drinking": {
+            "type": "string",
+            "example": "No"
+          },
+          "petFriendly": {
+            "type": "boolean",
+            "example": true
+          },
+          "socialLifestyle": {
+            "type": "string",
+            "example": "Quiet and introverted"
+          },
+          "wfhHabits": {
+            "type": "string",
+            "example": "Hybrid (3 days office)"
+          },
+          "noiseTolerance": {
+            "type": "string",
+            "example": "Moderate"
+          },
+          "publishImmediately": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "fullName",
+          "age",
+          "profession",
+          "bio",
+          "city",
+          "budgetMax",
+          "foodHabit",
+          "sleepRoutine",
+          "cleanliness",
+          "smoking",
+          "petFriendly"
+        ]
+      },
+      "ProfileCompletionBreakdownDto": {
+        "type": "object",
+        "properties": {
+          "totalPercent": {
+            "type": "number",
+            "example": 85
+          },
+          "basicInfoPercent": {
+            "type": "number",
+            "example": 25
+          },
+          "locationPercent": {
+            "type": "number",
+            "example": 20
+          },
+          "housingPercent": {
+            "type": "number",
+            "example": 20
+          },
+          "lifestylePercent": {
+            "type": "number",
+            "example": 20
+          },
+          "photoPercent": {
+            "type": "number",
+            "example": 15
+          },
+          "missingFields": {
+            "example": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isComplete": {
+            "type": "boolean",
+            "example": true
+          },
+          "isPublished": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "totalPercent",
+          "basicInfoPercent",
+          "locationPercent",
+          "housingPercent",
+          "lifestylePercent",
+          "photoPercent",
+          "missingFields",
+          "isComplete",
+          "isPublished"
+        ]
+      },
       "PublicProfileResponseDto": {
         "type": "object",
         "properties": {
@@ -4219,6 +5501,403 @@
           "idVerified",
           "createdAt"
         ]
+      },
+      "FlatmateProfileResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "occupation": {
+            "type": "string"
+          },
+          "age": {
+            "type": "number"
+          },
+          "gender": {
+            "type": "string"
+          },
+          "hasRoom": {
+            "type": "boolean"
+          },
+          "intentions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "has_room",
+                "needs_room",
+                "team_up"
+              ]
+            }
+          },
+          "roomDetails": {
+            "type": "object",
+            "nullable": true
+          },
+          "targetLocalities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string"
+          },
+          "budgetMax": {
+            "type": "number"
+          },
+          "foodHabit": {
+            "type": "string",
+            "enum": [
+              "Vegetarian",
+              "Non-Vegetarian",
+              "Eggetarian",
+              "Vegan"
+            ]
+          },
+          "sleepRoutine": {
+            "type": "string",
+            "enum": [
+              "Early Bird",
+              "Night Owl",
+              "Flexible"
+            ]
+          },
+          "cleanliness": {
+            "type": "string",
+            "enum": [
+              "Spotless",
+              "Moderate",
+              "Relaxed"
+            ]
+          },
+          "petFriendly": {
+            "type": "boolean"
+          },
+          "smoking": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "interests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "compatibilityScore": {
+            "type": "number",
+            "example": 85,
+            "description": "Calculated compatibility score (0-100%) against caller"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "occupation",
+          "age",
+          "gender",
+          "hasRoom",
+          "roomDetails",
+          "targetLocalities",
+          "city",
+          "budgetMax",
+          "foodHabit",
+          "sleepRoutine",
+          "cleanliness",
+          "petFriendly",
+          "smoking",
+          "bio",
+          "interests",
+          "verified",
+          "createdAt",
+          "user"
+        ]
+      },
+      "PaginatedFlatmatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlatmateProfileResponseDto"
+            }
+          },
+          "pagination": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "data",
+          "pagination"
+        ]
+      },
+      "CreateFlatmateProfileDto": {
+        "type": "object",
+        "properties": {
+          "occupation": {
+            "type": "string",
+            "example": "Software Engineer at Zomato",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "age": {
+            "type": "number",
+            "example": 24,
+            "description": "Adult age required (>= 18)"
+          },
+          "gender": {
+            "type": "string",
+            "example": "Female"
+          },
+          "hasRoom": {
+            "type": "boolean",
+            "example": false,
+            "default": false
+          },
+          "intentions": {
+            "type": "array",
+            "example": [
+              "needs_room",
+              "team_up"
+            ],
+            "description": "Flatmate intentions (has_room, needs_room, team_up)",
+            "items": {
+              "type": "string",
+              "enum": [
+                "has_room",
+                "needs_room",
+                "team_up"
+              ]
+            }
+          },
+          "roomDetails": {
+            "type": "string",
+            "example": "Have a 3BHK in DLF Phase 5, looking for 1 flatmate for master bedroom."
+          },
+          "targetLocalities": {
+            "example": [
+              "Cyber City",
+              "DLF Phase 2",
+              "Golf Course Road"
+            ],
+            "description": "Preferred target localities",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "example": "Gurugram"
+          },
+          "budgetMax": {
+            "type": "number",
+            "example": 18000,
+            "description": "Maximum monthly budget in INR (> 0)"
+          },
+          "foodHabit": {
+            "type": "string",
+            "enum": [
+              "Vegetarian",
+              "Non-Vegetarian",
+              "Eggetarian",
+              "Vegan"
+            ],
+            "example": "Vegetarian"
+          },
+          "sleepRoutine": {
+            "type": "string",
+            "enum": [
+              "Early Bird",
+              "Night Owl",
+              "Flexible"
+            ],
+            "example": "Early Bird"
+          },
+          "cleanliness": {
+            "type": "string",
+            "enum": [
+              "Spotless",
+              "Moderate",
+              "Relaxed"
+            ],
+            "example": "Moderate"
+          },
+          "petFriendly": {
+            "type": "boolean",
+            "example": true,
+            "default": false
+          },
+          "smoking": {
+            "type": "string",
+            "example": "Non-smoker"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Friendly tech professional who likes badminton and cooking on weekends. Looking for a neat flatmate.",
+            "minLength": 10
+          },
+          "interests": {
+            "example": [
+              "Coding",
+              "Badminton",
+              "Reading",
+              "Music"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "occupation",
+          "age",
+          "gender",
+          "targetLocalities",
+          "city",
+          "budgetMax",
+          "foodHabit",
+          "sleepRoutine",
+          "cleanliness",
+          "smoking",
+          "bio"
+        ]
+      },
+      "UpdateFlatmateProfileDto": {
+        "type": "object",
+        "properties": {
+          "occupation": {
+            "type": "string",
+            "example": "Software Engineer at Zomato",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "age": {
+            "type": "number",
+            "example": 24,
+            "description": "Adult age required (>= 18)"
+          },
+          "gender": {
+            "type": "string",
+            "example": "Female"
+          },
+          "hasRoom": {
+            "type": "boolean",
+            "example": false,
+            "default": false
+          },
+          "intentions": {
+            "type": "array",
+            "example": [
+              "needs_room",
+              "team_up"
+            ],
+            "description": "Flatmate intentions (has_room, needs_room, team_up)",
+            "items": {
+              "type": "string",
+              "enum": [
+                "has_room",
+                "needs_room",
+                "team_up"
+              ]
+            }
+          },
+          "roomDetails": {
+            "type": "string",
+            "example": "Have a 3BHK in DLF Phase 5, looking for 1 flatmate for master bedroom."
+          },
+          "targetLocalities": {
+            "example": [
+              "Cyber City",
+              "DLF Phase 2",
+              "Golf Course Road"
+            ],
+            "description": "Preferred target localities",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "city": {
+            "type": "string",
+            "example": "Gurugram"
+          },
+          "budgetMax": {
+            "type": "number",
+            "example": 18000,
+            "description": "Maximum monthly budget in INR (> 0)"
+          },
+          "foodHabit": {
+            "type": "string",
+            "enum": [
+              "Vegetarian",
+              "Non-Vegetarian",
+              "Eggetarian",
+              "Vegan"
+            ],
+            "example": "Vegetarian"
+          },
+          "sleepRoutine": {
+            "type": "string",
+            "enum": [
+              "Early Bird",
+              "Night Owl",
+              "Flexible"
+            ],
+            "example": "Early Bird"
+          },
+          "cleanliness": {
+            "type": "string",
+            "enum": [
+              "Spotless",
+              "Moderate",
+              "Relaxed"
+            ],
+            "example": "Moderate"
+          },
+          "petFriendly": {
+            "type": "boolean",
+            "example": true,
+            "default": false
+          },
+          "smoking": {
+            "type": "string",
+            "example": "Non-smoker"
+          },
+          "bio": {
+            "type": "string",
+            "example": "Friendly tech professional who likes badminton and cooking on weekends. Looking for a neat flatmate.",
+            "minLength": 10
+          },
+          "interests": {
+            "example": [
+              "Coding",
+              "Badminton",
+              "Reading",
+              "Music"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "LocalityResponseDto": {
         "type": "object",
@@ -5509,11 +7188,11 @@
         "properties": {
           "downloadUrl": {
             "type": "string",
-            "description": "Short-lived signed download URL (15 minutes TTL)"
+            "description": "Short-lived signed download URL (5 minutes TTL)"
           },
           "expiresInSeconds": {
             "type": "number",
-            "example": 900
+            "example": 300
           }
         },
         "required": [
@@ -5521,408 +7200,19 @@
           "expiresInSeconds"
         ]
       },
-      "FlatmateProfileResponseDto": {
+      "UpdateMatchingPreferencesDto": {
         "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "userId": {
-            "type": "string"
-          },
-          "occupation": {
-            "type": "string"
-          },
-          "age": {
-            "type": "number"
-          },
-          "gender": {
-            "type": "string"
-          },
-          "hasRoom": {
-            "type": "boolean"
-          },
-          "intentions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "has_room",
-                "needs_room",
-                "team_up"
-              ]
-            }
-          },
-          "roomDetails": {
-            "type": "object",
-            "nullable": true
-          },
-          "targetLocalities": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "city": {
-            "type": "string"
-          },
-          "budgetMax": {
-            "type": "number"
-          },
-          "foodHabit": {
-            "type": "string",
-            "enum": [
-              "Vegetarian",
-              "Non-Vegetarian",
-              "Eggetarian",
-              "Vegan"
-            ]
-          },
-          "sleepRoutine": {
-            "type": "string",
-            "enum": [
-              "Early Bird",
-              "Night Owl",
-              "Flexible"
-            ]
-          },
-          "cleanliness": {
-            "type": "string",
-            "enum": [
-              "Spotless",
-              "Moderate",
-              "Relaxed"
-            ]
-          },
-          "petFriendly": {
-            "type": "boolean"
-          },
-          "smoking": {
-            "type": "string"
-          },
-          "bio": {
-            "type": "string"
-          },
-          "interests": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "verified": {
-            "type": "boolean"
-          },
-          "compatibilityScore": {
-            "type": "number",
-            "example": 85,
-            "description": "Calculated compatibility score (0-100%) against caller"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "user": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "id",
-          "userId",
-          "occupation",
-          "age",
-          "gender",
-          "hasRoom",
-          "roomDetails",
-          "targetLocalities",
-          "city",
-          "budgetMax",
-          "foodHabit",
-          "sleepRoutine",
-          "cleanliness",
-          "petFriendly",
-          "smoking",
-          "bio",
-          "interests",
-          "verified",
-          "createdAt",
-          "user"
-        ]
-      },
-      "PaginatedFlatmatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FlatmateProfileResponseDto"
-            }
-          },
-          "pagination": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "data",
-          "pagination"
-        ]
-      },
-      "CreateFlatmateProfileDto": {
-        "type": "object",
-        "properties": {
-          "occupation": {
-            "type": "string",
-            "example": "Software Engineer at Zomato",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "age": {
-            "type": "number",
-            "example": 24,
-            "description": "Adult age required (>= 18)"
-          },
-          "gender": {
-            "type": "string",
-            "example": "Female"
-          },
-          "hasRoom": {
-            "type": "boolean",
-            "example": false,
-            "default": false
-          },
-          "intentions": {
-            "type": "array",
-            "example": [
-              "needs_room",
-              "team_up"
-            ],
-            "description": "Flatmate intentions (has_room, needs_room, team_up)",
-            "items": {
-              "type": "string",
-              "enum": [
-                "has_room",
-                "needs_room",
-                "team_up"
-              ]
-            }
-          },
-          "roomDetails": {
-            "type": "string",
-            "example": "Have a 3BHK in DLF Phase 5, looking for 1 flatmate for master bedroom."
-          },
-          "targetLocalities": {
-            "example": [
-              "Cyber City",
-              "DLF Phase 2",
-              "Golf Course Road"
-            ],
-            "description": "Preferred target localities",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "city": {
-            "type": "string",
-            "example": "Gurugram"
-          },
-          "budgetMax": {
-            "type": "number",
-            "example": 18000,
-            "description": "Maximum monthly budget in INR (> 0)"
-          },
-          "foodHabit": {
-            "type": "string",
-            "enum": [
-              "Vegetarian",
-              "Non-Vegetarian",
-              "Eggetarian",
-              "Vegan"
-            ],
-            "example": "Vegetarian"
-          },
-          "sleepRoutine": {
-            "type": "string",
-            "enum": [
-              "Early Bird",
-              "Night Owl",
-              "Flexible"
-            ],
-            "example": "Early Bird"
-          },
-          "cleanliness": {
-            "type": "string",
-            "enum": [
-              "Spotless",
-              "Moderate",
-              "Relaxed"
-            ],
-            "example": "Moderate"
-          },
-          "petFriendly": {
-            "type": "boolean",
-            "example": true,
-            "default": false
-          },
-          "smoking": {
-            "type": "string",
-            "example": "Non-smoker"
-          },
-          "bio": {
-            "type": "string",
-            "example": "Friendly tech professional who likes badminton and cooking on weekends. Looking for a neat flatmate.",
-            "minLength": 10
-          },
-          "interests": {
-            "example": [
-              "Coding",
-              "Badminton",
-              "Reading",
-              "Music"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "occupation",
-          "age",
-          "gender",
-          "targetLocalities",
-          "city",
-          "budgetMax",
-          "foodHabit",
-          "sleepRoutine",
-          "cleanliness",
-          "smoking",
-          "bio"
-        ]
-      },
-      "UpdateFlatmateProfileDto": {
-        "type": "object",
-        "properties": {
-          "occupation": {
-            "type": "string",
-            "example": "Software Engineer at Zomato",
-            "minLength": 2,
-            "maxLength": 120
-          },
-          "age": {
-            "type": "number",
-            "example": 24,
-            "description": "Adult age required (>= 18)"
-          },
-          "gender": {
-            "type": "string",
-            "example": "Female"
-          },
-          "hasRoom": {
-            "type": "boolean",
-            "example": false,
-            "default": false
-          },
-          "intentions": {
-            "type": "array",
-            "example": [
-              "needs_room",
-              "team_up"
-            ],
-            "description": "Flatmate intentions (has_room, needs_room, team_up)",
-            "items": {
-              "type": "string",
-              "enum": [
-                "has_room",
-                "needs_room",
-                "team_up"
-              ]
-            }
-          },
-          "roomDetails": {
-            "type": "string",
-            "example": "Have a 3BHK in DLF Phase 5, looking for 1 flatmate for master bedroom."
-          },
-          "targetLocalities": {
-            "example": [
-              "Cyber City",
-              "DLF Phase 2",
-              "Golf Course Road"
-            ],
-            "description": "Preferred target localities",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "city": {
-            "type": "string",
-            "example": "Gurugram"
-          },
-          "budgetMax": {
-            "type": "number",
-            "example": 18000,
-            "description": "Maximum monthly budget in INR (> 0)"
-          },
-          "foodHabit": {
-            "type": "string",
-            "enum": [
-              "Vegetarian",
-              "Non-Vegetarian",
-              "Eggetarian",
-              "Vegan"
-            ],
-            "example": "Vegetarian"
-          },
-          "sleepRoutine": {
-            "type": "string",
-            "enum": [
-              "Early Bird",
-              "Night Owl",
-              "Flexible"
-            ],
-            "example": "Early Bird"
-          },
-          "cleanliness": {
-            "type": "string",
-            "enum": [
-              "Spotless",
-              "Moderate",
-              "Relaxed"
-            ],
-            "example": "Moderate"
-          },
-          "petFriendly": {
-            "type": "boolean",
-            "example": true,
-            "default": false
-          },
-          "smoking": {
-            "type": "string",
-            "example": "Non-smoker"
-          },
-          "bio": {
-            "type": "string",
-            "example": "Friendly tech professional who likes badminton and cooking on weekends. Looking for a neat flatmate.",
-            "minLength": 10
-          },
-          "interests": {
-            "example": [
-              "Coding",
-              "Badminton",
-              "Reading",
-              "Music"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
+        "properties": {}
       },
       "ConnectSwipeDto": {
         "type": "object",
         "properties": {}
       },
       "ConnectPassDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "UnmatchDto": {
         "type": "object",
         "properties": {}
       },
@@ -5934,7 +7224,15 @@
         "type": "object",
         "properties": {}
       },
+      "BlockUserBodyDto": {
+        "type": "object",
+        "properties": {}
+      },
       "ReportUserDto": {
+        "type": "object",
+        "properties": {}
+      },
+      "ReportUserBodyDto": {
         "type": "object",
         "properties": {}
       },
@@ -6494,6 +7792,11 @@
           "propertyId": {
             "type": "string",
             "example": "b0f443b2-70b8-4e31-8f92-9111812837f4"
+          },
+          "landlordId": {
+            "type": "string",
+            "description": "Landlord ID (required only when an admin creates an agreement without a propertyId)",
+            "example": "12e0bf54-8c08-4177-bb89-53b0a2bfce70"
           },
           "tenantId": {
             "type": "string",
@@ -7228,10 +8531,9 @@
           "status": {
             "type": "string",
             "enum": [
-              "open",
               "under_review",
-              "resolved_tenant",
               "resolved_landlord",
+              "resolved_tenant",
               "dismissed"
             ],
             "example": "resolved_tenant"
@@ -7495,6 +8797,50 @@
           "category",
           "subject",
           "description"
+        ]
+      },
+      "CreateSafetyReportDto": {
+        "type": "object",
+        "properties": {
+          "targetType": {
+            "type": "string",
+            "enum": [
+              "listing",
+              "flatmate",
+              "user"
+            ],
+            "example": "listing"
+          },
+          "targetId": {
+            "type": "string",
+            "example": "b0f443b2-70b8-4e31-8f92-9111812837f4"
+          },
+          "targetTitle": {
+            "type": "string",
+            "example": "Bright 2BHK in Indiranagar"
+          },
+          "reasonCode": {
+            "type": "string",
+            "example": "scam_fraud"
+          },
+          "details": {
+            "type": "string",
+            "example": "Host demanded advance payment before viewing."
+          },
+          "reporterEmail": {
+            "type": "string",
+            "example": "user@example.com"
+          },
+          "reporterName": {
+            "type": "string",
+            "example": "Rahul S."
+          }
+        },
+        "required": [
+          "targetType",
+          "targetId",
+          "reasonCode",
+          "details"
         ]
       },
       "CreateTicketMessageDto": {

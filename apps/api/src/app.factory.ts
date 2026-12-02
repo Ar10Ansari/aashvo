@@ -32,6 +32,20 @@ export function configureApp(app: INestApplication): { port: number; swaggerEnab
     helmet({
       frameguard: { action: 'deny' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts:
+        environment === 'production' || environment === 'staging'
+          ? { maxAge: 31536000, includeSubDomains: true }
+          : false,
+      contentSecurityPolicy: swaggerEnabled
+        ? false
+        : {
+            directives: {
+              defaultSrc: ["'none'"],
+              baseUri: ["'none'"],
+              frameAncestors: ["'none'"],
+              formAction: ["'self'"],
+            },
+          },
     }),
   );
   app.use(cookieParser());

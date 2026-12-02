@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { maskPhoneNumber } from '../../common/utils/privacy-mask.util';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { AuditService } from '../audit/audit.module';
 import type {
   CreateVisitDto,
   GetVisitsQueryDto,
@@ -34,7 +36,10 @@ export function formatToIST(date: Date): string {
 
 @Injectable()
 export class VisitsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async createVisit(
     visitorId: string,
@@ -51,6 +56,10 @@ export class VisitsService {
 
     if (prop.ownerId === visitorId) {
       throw new BadRequestException('You cannot schedule a visit to your own property.');
+    }
+
+    if (prop.status === 'rejected' || prop.status === 'paused' || prop.status === 'rented') {
+      throw new BadRequestException('Visits can only be scheduled for available properties.');
     }
 
     const scheduledDate = new Date(dto.scheduledAt);
@@ -76,39 +85,54 @@ export class VisitsService {
       throw new ForbiddenException('Cannot schedule a visit with an active user block.');
     }
 
-    const visit = await this.prisma.propertyVisit.create({
-      data: {
-        propertyId: prop.id,
-        visitorId,
-        hostId: prop.ownerId,
-        scheduledAt: scheduledDate,
-        status: 'pending',
-        visitorMessage: dto.visitorMessage,
-      },
-      include: {
-        property: true,
-        visitor: true,
-        host: true,
-      },
-    });
-
-    // Create In-App Notification for host
-    await this.prisma.userNotification.create({
-      data: {
-        userId: prop.ownerId,
-        category: 'visit_request',
-        title: 'New Property Visit Request',
-        body: `${visit.visitor.fullName} requested to view "${prop.title}" on ${formatToIST(scheduledDate)}.`,
-        targetUrl: '/my-activity/visits',
-        metadata: {
-          visitId: visit.id,
+    const visit = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.propertyVisit.create({
+        data: {
           propertyId: prop.id,
           visitorId,
+          hostId: prop.ownerId,
+          scheduledAt: scheduledDate,
+          status: 'pending',
+          visitorMessage: dto.visitorMessage,
         },
-      },
+        include: {
+          property: true,
+          visitor: true,
+          host: true,
+        },
+      });
+
+      await tx.userNotification.create({
+        data: {
+          userId: prop.ownerId,
+          category: 'visit_request',
+          title: 'New Property Visit Request',
+          body: `${created.visitor.fullName} requested to view "${prop.title}" on ${formatToIST(scheduledDate)}.`,
+          targetUrl: '/my-activity/visits',
+          metadata: {
+            visitId: created.id,
+            propertyId: prop.id,
+            visitorId,
+          },
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: visitorId,
+          eventType: 'visit.requested',
+          entityType: 'property_visit',
+          entityId: created.id,
+          outcome: 'success',
+          metadata: { propertyId: prop.id, hostId: prop.ownerId },
+        },
+        tx,
+      );
+
+      return created;
     });
 
-    return this.mapToResponse(visit);
+    return this.mapToResponse(visit, visitorId);
   }
 
   async updateStatus(
@@ -116,91 +140,129 @@ export class VisitsService {
     visitId: string,
     dto: UpdateVisitStatusDto,
   ): Promise<PropertyVisitResponseDto> {
-    const visit = await this.prisma.propertyVisit.findUnique({
-      where: { id: visitId },
-      include: { property: true, visitor: true, host: true },
-    });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const visit = await tx.propertyVisit.findUnique({
+        where: { id: visitId },
+        include: { property: true, visitor: true, host: true },
+      });
 
-    if (!visit) {
-      throw new NotFoundException('Visit request not found.');
-    }
-
-    const isHost = visit.hostId === callerId;
-    const isVisitor = visit.visitorId === callerId;
-
-    if (!isHost && !isVisitor) {
-      throw new ForbiddenException('You are not authorized to update this visit.');
-    }
-
-    // Action authorization logic
-    if (dto.action === 'confirm' || dto.action === 'reject') {
-      if (!isHost) {
-        throw new ForbiddenException('Only the property host can confirm or reject viewing requests.');
+      if (!visit) {
+        throw new NotFoundException('Visit request not found.');
       }
-    }
 
-    if (dto.action === 'confirm') {
-      // Conflict check: Check if another confirmed visit exists on this property within 30 minutes
-      const bufferMs = 30 * 60 * 1000;
-      const windowStart = new Date(visit.scheduledAt.getTime() - bufferMs);
-      const windowEnd = new Date(visit.scheduledAt.getTime() + bufferMs);
+      const isHost = visit.hostId === callerId;
+      const isVisitor = visit.visitorId === callerId;
 
-      const conflict = await this.prisma.propertyVisit.findFirst({
-        where: {
-          propertyId: visit.propertyId,
-          status: 'confirmed',
-          id: { not: visit.id },
-          scheduledAt: {
-            gte: windowStart,
-            lte: windowEnd,
+      if (!isHost && !isVisitor) {
+        throw new ForbiddenException('You are not authorized to update this visit.');
+      }
+
+      if (dto.action === 'confirm' || dto.action === 'reject' || dto.action === 'complete') {
+        if (!isHost) {
+          throw new ForbiddenException(
+            'Only the property host can confirm, reject, or complete viewing requests.',
+          );
+        }
+      }
+
+      const currentStatus = visit.status;
+      if (dto.action === 'confirm' || dto.action === 'reject') {
+        if (currentStatus !== 'pending' && currentStatus !== 'rescheduled') {
+          throw new BadRequestException(
+            `Cannot ${dto.action} a visit that is currently "${currentStatus}".`,
+          );
+        }
+      } else if (dto.action === 'cancel') {
+        if (
+          currentStatus !== 'pending' &&
+          currentStatus !== 'rescheduled' &&
+          currentStatus !== 'confirmed'
+        ) {
+          throw new BadRequestException(
+            `Cannot cancel a visit that is currently "${currentStatus}".`,
+          );
+        }
+      } else if (dto.action === 'complete') {
+        if (currentStatus !== 'confirmed') {
+          throw new BadRequestException('Only confirmed visits can be marked as completed.');
+        }
+      }
+
+      if (dto.action === 'confirm') {
+        const bufferMs = 30 * 60 * 1000;
+        const windowStart = new Date(visit.scheduledAt.getTime() - bufferMs);
+        const windowEnd = new Date(visit.scheduledAt.getTime() + bufferMs);
+
+        const conflict = await tx.propertyVisit.findFirst({
+          where: {
+            propertyId: visit.propertyId,
+            status: 'confirmed',
+            id: { not: visit.id },
+            scheduledAt: {
+              gte: windowStart,
+              lte: windowEnd,
+            },
+          },
+        });
+
+        if (conflict) {
+          throw new ConflictException(
+            `Another viewing appointment is already confirmed around this time (${formatToIST(conflict.scheduledAt)}). Please suggest an alternate slot.`,
+          );
+        }
+      }
+
+      const targetStatusMap = {
+        confirm: 'confirmed',
+        reject: 'rejected',
+        cancel: 'cancelled',
+        complete: 'completed',
+      } as const;
+
+      const newStatus = targetStatusMap[dto.action];
+
+      const nextVisit = await tx.propertyVisit.update({
+        where: { id: visitId },
+        data: {
+          status: newStatus,
+          hostNotes: dto.hostNotes ?? visit.hostNotes,
+        },
+        include: { property: true, visitor: true, host: true },
+      });
+
+      const recipientId = isHost ? visit.visitorId : visit.hostId;
+      const actionLabel = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
+      await tx.userNotification.create({
+        data: {
+          userId: recipientId,
+          category: 'visit_update',
+          title: `Property Visit ${actionLabel}`,
+          body: `Viewing request for "${visit.property.title}" was marked as ${newStatus} by ${isHost ? visit.host.fullName : visit.visitor.fullName}.`,
+          targetUrl: '/my-activity/visits',
+          metadata: {
+            visitId: visit.id,
+            newStatus,
+            hostNotes: dto.hostNotes,
           },
         },
       });
 
-      if (conflict) {
-        throw new ConflictException(
-          `Another viewing appointment is already confirmed around this time (${formatToIST(conflict.scheduledAt)}). Please suggest an alternate slot.`,
-        );
-      }
-    }
-
-    const targetStatusMap: Record<string, any> = {
-      confirm: 'confirmed',
-      reject: 'rejected',
-      cancel: 'cancelled',
-      complete: 'completed',
-    };
-
-    const newStatus = targetStatusMap[dto.action];
-
-    const updated = await this.prisma.propertyVisit.update({
-      where: { id: visitId },
-      data: {
-        status: newStatus,
-        hostNotes: dto.hostNotes ?? visit.hostNotes,
-      },
-      include: { property: true, visitor: true, host: true },
-    });
-
-    // Notify counterparty
-    const recipientId = isHost ? visit.visitorId : visit.hostId;
-    const actionLabel = newStatus.charAt(0).toUpperCase() + newStatus.slice(1);
-    await this.prisma.userNotification.create({
-      data: {
-        userId: recipientId,
-        category: 'visit_update',
-        title: `Property Visit ${actionLabel}`,
-        body: `Viewing request for "${visit.property.title}" was marked as ${newStatus} by ${isHost ? visit.host.fullName : visit.visitor.fullName}.`,
-        targetUrl: '/my-activity/visits',
-        metadata: {
-          visitId: visit.id,
-          newStatus,
-          hostNotes: dto.hostNotes,
+      await this.audit.record(
+        {
+          actorId: callerId,
+          eventType: 'visit.status_updated',
+          entityType: 'property_visit',
+          entityId: visit.id,
+          outcome: 'success',
+          metadata: { action: dto.action, beforeStatus: currentStatus, afterStatus: newStatus },
         },
-      },
+        tx,
+      );
+
+      return nextVisit;
     });
 
-    return this.mapToResponse(updated);
+    return this.mapToResponse(updated, callerId);
   }
 
   async rescheduleVisit(
@@ -208,55 +270,82 @@ export class VisitsService {
     visitId: string,
     dto: RescheduleVisitDto,
   ): Promise<PropertyVisitResponseDto> {
-    const visit = await this.prisma.propertyVisit.findUnique({
-      where: { id: visitId },
-      include: { property: true, visitor: true, host: true },
-    });
-
-    if (!visit) {
-      throw new NotFoundException('Visit request not found.');
-    }
-
-    const isHost = visit.hostId === callerId;
-    const isVisitor = visit.visitorId === callerId;
-
-    if (!isHost && !isVisitor) {
-      throw new ForbiddenException('You are not authorized to reschedule this visit.');
-    }
-
     const newDate = new Date(dto.rescheduledAt);
     if (isNaN(newDate.getTime()) || newDate.getTime() < Date.now()) {
       throw new BadRequestException('Rescheduled time must be a valid future timestamp.');
     }
 
-    const updated = await this.prisma.propertyVisit.update({
-      where: { id: visitId },
-      data: {
-        status: 'rescheduled',
-        rescheduledAt: newDate,
-        rescheduledBy: callerId,
-        hostNotes: dto.reason ? `Reschedule note: ${dto.reason}` : visit.hostNotes,
-      },
-      include: { property: true, visitor: true, host: true },
-    });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const visit = await tx.propertyVisit.findUnique({
+        where: { id: visitId },
+        include: { property: true, visitor: true, host: true },
+      });
 
-    const recipientId = isHost ? visit.visitorId : visit.hostId;
-    await this.prisma.userNotification.create({
-      data: {
-        userId: recipientId,
-        category: 'visit_update',
-        title: 'Visit Reschedule Requested',
-        body: `${isHost ? visit.host.fullName : visit.visitor.fullName} suggested moving the visit to ${formatToIST(newDate)}.`,
-        targetUrl: '/my-activity/visits',
-        metadata: {
-          visitId: visit.id,
-          rescheduledAt: newDate.toISOString(),
-          reason: dto.reason,
+      if (!visit) {
+        throw new NotFoundException('Visit request not found.');
+      }
+
+      const isHost = visit.hostId === callerId;
+      const isVisitor = visit.visitorId === callerId;
+
+      if (!isHost && !isVisitor) {
+        throw new ForbiddenException('You are not authorized to reschedule this visit.');
+      }
+
+      if (
+        visit.status !== 'pending' &&
+        visit.status !== 'rescheduled' &&
+        visit.status !== 'confirmed'
+      ) {
+        throw new BadRequestException(
+          `Cannot reschedule a visit that is currently "${visit.status}".`,
+        );
+      }
+
+      const nextVisit = await tx.propertyVisit.update({
+        where: { id: visitId },
+        data: {
+          status: 'rescheduled',
+          scheduledAt: newDate,
+          rescheduledAt: newDate,
+          rescheduledBy: callerId,
+          hostNotes: dto.reason ? `Reschedule note: ${dto.reason}` : visit.hostNotes,
         },
-      },
+        include: { property: true, visitor: true, host: true },
+      });
+
+      const recipientId = isHost ? visit.visitorId : visit.hostId;
+      await tx.userNotification.create({
+        data: {
+          userId: recipientId,
+          category: 'visit_update',
+          title: 'Visit Reschedule Requested',
+          body: `${isHost ? visit.host.fullName : visit.visitor.fullName} suggested moving the visit to ${formatToIST(newDate)}.`,
+          targetUrl: '/my-activity/visits',
+          metadata: {
+            visitId: visit.id,
+            rescheduledAt: newDate.toISOString(),
+            reason: dto.reason,
+          },
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: callerId,
+          eventType: 'visit.rescheduled',
+          entityType: 'property_visit',
+          entityId: visit.id,
+          outcome: 'success',
+          metadata: { rescheduledAt: newDate.toISOString() },
+        },
+        tx,
+      );
+
+      return nextVisit;
     });
 
-    return this.mapToResponse(updated);
+    return this.mapToResponse(updated, callerId);
   }
 
   async getVisits(
@@ -280,10 +369,11 @@ export class VisitsService {
     const list = await this.prisma.propertyVisit.findMany({
       where,
       orderBy: { scheduledAt: 'desc' },
+      take: 100,
       include: { property: true, visitor: true, host: true },
     });
 
-    return list.map((v) => this.mapToResponse(v));
+    return list.map((v) => this.mapToResponse(v, callerId));
   }
 
   async getVisitById(callerId: string, visitId: string): Promise<PropertyVisitResponseDto> {
@@ -300,10 +390,14 @@ export class VisitsService {
       throw new ForbiddenException('You are not authorized to view this visit.');
     }
 
-    return this.mapToResponse(visit);
+    return this.mapToResponse(visit, callerId);
   }
 
-  private mapToResponse(item: any): PropertyVisitResponseDto {
+  private mapToResponse(item: any, callerId?: string): PropertyVisitResponseDto {
+    const revealPhones = item.status === 'confirmed' || item.status === 'completed';
+    const revealVisitorPhone = revealPhones || callerId === item.visitorId;
+    const revealHostPhone = revealPhones || callerId === item.hostId;
+
     return {
       id: item.id,
       propertyId: item.propertyId,
@@ -312,10 +406,14 @@ export class VisitsService {
       propertyLocality: item.property.locality,
       visitorId: item.visitorId,
       visitorName: item.visitor.fullName,
-      visitorPhone: item.visitor.phoneNumber,
+      visitorPhone: revealVisitorPhone
+        ? item.visitor.phoneNumber
+        : maskPhoneNumber(item.visitor.phoneNumber),
       hostId: item.hostId,
       hostName: item.host.fullName,
-      hostPhone: item.host.phoneNumber,
+      hostPhone: revealHostPhone
+        ? item.host.phoneNumber
+        : maskPhoneNumber(item.host.phoneNumber),
       scheduledAt: item.scheduledAt.toISOString(),
       scheduledAtIST: formatToIST(item.scheduledAt),
       status: item.status,

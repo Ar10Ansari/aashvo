@@ -69,7 +69,7 @@ export class GoogleTokenVerifierService implements GoogleTokenVerifierPort {
         );
       }
 
-      throw new UnauthorizedException(`Google ID token verification failed: ${message}`);
+      throw new UnauthorizedException('Google ID token verification failed.');
     }
 
     const payload = ticket.getPayload();

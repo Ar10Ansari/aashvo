@@ -13,7 +13,20 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { FLATMATE_INTENTIONS, type FlatmateIntention } from '@aashvo/contracts';
+import {
+  CLEANLINESS_LEVELS,
+  FLATMATE_INTENTIONS,
+  FOOD_HABITS,
+  FURNISHING_STATUSES,
+  ROOM_TYPES,
+  SLEEP_ROUTINES,
+  type CleanlinessLevel,
+  type FlatmateIntention,
+  type FoodHabit,
+  type FurnishingStatus,
+  type RoomType,
+  type SleepRoutine,
+} from '@aashvo/contracts';
 
 export class ConnectSwipeDto {
   @IsUUID()
@@ -33,14 +46,17 @@ export class ConnectPassDto {
 export class ConnectDiscoverQueryDto {
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   city?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   locality?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   gender?: string;
 
   @IsOptional()
@@ -57,6 +73,7 @@ export class ConnectDiscoverQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   moveInDate?: string;
 
   @IsOptional()
@@ -65,24 +82,24 @@ export class ConnectDiscoverQueryDto {
   moveInFlexible?: boolean;
 
   @IsOptional()
-  @IsString()
-  roomType?: string;
+  @IsEnum(ROOM_TYPES)
+  roomType?: RoomType;
 
   @IsOptional()
-  @IsString()
-  furnishing?: string;
+  @IsEnum(FURNISHING_STATUSES)
+  furnishing?: FurnishingStatus;
 
   @IsOptional()
-  @IsString()
-  foodHabit?: string;
+  @IsEnum(FOOD_HABITS)
+  foodHabit?: FoodHabit;
 
   @IsOptional()
-  @IsString()
-  sleepRoutine?: string;
+  @IsEnum(SLEEP_ROUTINES)
+  sleepRoutine?: SleepRoutine;
 
   @IsOptional()
-  @IsString()
-  cleanliness?: string;
+  @IsEnum(CLEANLINESS_LEVELS)
+  cleanliness?: CleanlinessLevel;
 
   @IsOptional()
   @Type(() => Boolean)
@@ -91,6 +108,7 @@ export class ConnectDiscoverQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   smoking?: string;
 
   @IsOptional()
@@ -117,6 +135,7 @@ export class ConnectDiscoverQueryDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(5000)
   offset?: number;
 }
 
@@ -233,6 +252,13 @@ export class UpdateIntentionsDto {
   @IsArray()
   @IsEnum(FLATMATE_INTENTIONS, { each: true })
   intentions!: FlatmateIntention[];
+}
+
+export class UnmatchDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 

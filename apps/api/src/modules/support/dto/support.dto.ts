@@ -10,25 +10,35 @@ import {
 } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsEmail,
   IsIn,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
+  MaxLength,
+  MinLength,
 } from 'class-validator';
 
 export class CreateSupportTicketDto {
   @ApiProperty({ example: 'payment_issue' })
   @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   category!: string;
 
   @ApiProperty({ example: 'Payment receipt not confirmed by landlord' })
   @IsString()
+  @MinLength(3)
+  @MaxLength(200)
   subject!: string;
 
   @ApiProperty({ example: 'I transferred rent via UPI yesterday but landlord has not confirmed it.' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(5000)
   description!: string;
 
   @ApiPropertyOptional({ enum: TICKET_PRIORITIES, example: 'medium' })
@@ -49,34 +59,46 @@ export class CreateSupportTicketDto {
   @ApiPropertyOptional({ type: [String], example: ['https://storage.aashvo.com/support/txn.pdf'] })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(10)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
+  @MaxLength(1024, { each: true })
   attachments?: string[];
 }
 
 export class GuestSupportTicketDto {
   @ApiProperty({ example: 'Rahul Sharma' })
   @IsString()
+  @MinLength(2)
+  @MaxLength(120)
   userName!: string;
 
   @ApiProperty({ example: 'rahul.sharma@example.com' })
   @IsEmail()
+  @MaxLength(254)
   userEmail!: string;
 
   @ApiPropertyOptional({ example: '+919876543210' })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   userPhone?: string;
 
   @ApiProperty({ example: 'general_inquiry' })
   @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   category!: string;
 
   @ApiProperty({ example: 'Inquiry regarding student booking verification' })
   @IsString()
+  @MinLength(3)
+  @MaxLength(200)
   subject!: string;
 
   @ApiProperty({ example: 'Hello, what documents are needed to verify student eligibility?' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(5000)
   description!: string;
 
   @ApiPropertyOptional({ example: 'b0f443b2-70b8-4e31-8f92-9111812837f4' })
@@ -87,19 +109,25 @@ export class GuestSupportTicketDto {
   @ApiPropertyOptional({ type: [String], example: [] })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(10)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
+  @MaxLength(1024, { each: true })
   attachments?: string[];
 }
 
 export class CreateTicketMessageDto {
   @ApiProperty({ example: 'Thank you for looking into this, here is the updated receipt.' })
   @IsString()
+  @MinLength(1)
+  @MaxLength(5000)
   message!: string;
 
   @ApiPropertyOptional({ type: [String], example: [] })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(10)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
+  @MaxLength(1024, { each: true })
   attachments?: string[];
 }
 
@@ -211,24 +239,31 @@ export class CreateSafetyReportDto {
   @ApiPropertyOptional({ example: 'Bright 2BHK in Indiranagar' })
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   targetTitle?: string;
 
   @ApiProperty({ example: 'scam_fraud' })
   @IsString()
+  @MinLength(2)
+  @MaxLength(80)
   reasonCode!: string;
 
   @ApiProperty({ example: 'Host demanded advance payment before viewing.' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(5000)
   details!: string;
 
   @ApiPropertyOptional({ example: 'user@example.com' })
   @IsOptional()
   @IsEmail()
+  @MaxLength(254)
   reporterEmail?: string;
 
   @ApiPropertyOptional({ example: 'Rahul S.' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   reporterName?: string;
 }
 

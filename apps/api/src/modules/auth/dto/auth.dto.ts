@@ -166,9 +166,10 @@ export class MessageAcceptedDto {
 export class GoogleAuthDto {
   @ApiProperty({
     description: 'Verified ID token issued by Google Identity Services',
-    example: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEyMzQ1Ni...7g',
+    example: 'eyJhbGciJSUzI1NiIsImtpZCI6IjEyMzQ1Ni...7g',
   })
   @IsString()
   @MinLength(16)
+  @MaxLength(4096)
   idToken!: string;
 }

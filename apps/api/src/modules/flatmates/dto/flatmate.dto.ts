@@ -42,6 +42,7 @@ export class CreateFlatmateProfileDto {
   @ApiProperty({ example: 'Female' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(40)
   gender!: string;
 
   @ApiPropertyOptional({ example: false, default: false })
@@ -72,6 +73,7 @@ export class CreateFlatmateProfileDto {
   })
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(120, { each: true })
   @ArrayMaxSize(15)
   targetLocalities!: string[];
 
@@ -121,6 +123,7 @@ export class CreateFlatmateProfileDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(60, { each: true })
   @ArrayMaxSize(20)
   interests?: string[];
 }
@@ -131,16 +134,19 @@ export class SearchFlatmatesQueryDto {
   @ApiPropertyOptional({ example: 'Gurugram' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   city?: string;
 
   @ApiPropertyOptional({ example: 'Cyber City' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   locality?: string;
 
   @ApiPropertyOptional({ example: 'Female' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   gender?: string;
 
   @ApiPropertyOptional({ enum: FOOD_HABITS })

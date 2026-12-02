@@ -104,6 +104,15 @@ interface AppContextType {
   setIsCalculatorOpen: (open: boolean) => void;
   isSavedOpen: boolean;
   setIsSavedOpen: (open: boolean) => void;
+  comparedPropertyIds: string[];
+  toggleCompareProperty: (propertyId: string) => void;
+  clearCompareProperties: () => void;
+  isCompareModalOpen: boolean;
+  setIsCompareModalOpen: (open: boolean) => void;
+  isLegalModalOpen: boolean;
+  setIsLegalModalOpen: (open: boolean) => void;
+  legalModalTab: 'privacy' | 'terms' | 'safety';
+  openLegalModal: (tab?: 'privacy' | 'terms' | 'safety') => void;
   // Marketplace Profiles & Progressive Onboarding
   marketplaceProfiles: MarketplaceProfileView[];
   activeMarketplaceProfile: MarketplaceProfileView | null;
@@ -203,6 +212,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [myActivityInitialTab, setMyActivityInitialTab] = useState<'visits' | 'agreements' | 'checklists' | 'verifications'>('visits');
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
+  const [comparedPropertyIds, setComparedPropertyIds] = useState<string[]>([]);
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
+  const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'safety'>('privacy');
   const [toast, setToast] = useState<string | null>(null);
 
   // Marketplace Profiles & Onboarding State
@@ -1148,7 +1161,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setProperties(prev => [res.property!, ...prev]);
         setIsListPropertyOpen(false);
         const isDraft = options?.asDraft || res.property.status === 'paused';
-        showToast(isDraft ? 'Listing saved as draft.' : '🎉 Property submitted to moderation queue for verification!');
+        showToast(isDraft ? 'Listing saved as draft.' : 'Property submitted to moderation queue for verification.');
         return true;
       }
 
@@ -1253,6 +1266,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsCalculatorOpen,
         isSavedOpen,
         setIsSavedOpen,
+        comparedPropertyIds,
+        toggleCompareProperty: (propertyId: string) => {
+          setComparedPropertyIds((prev) => {
+            if (prev.includes(propertyId)) {
+              showToast('Removed listing from comparison.');
+              return prev.filter((id) => id !== propertyId);
+            }
+            if (prev.length >= 3) {
+              showToast('You can compare up to 3 listings side by side.');
+              return prev;
+            }
+            showToast('Added listing to side-by-side comparison.');
+            return [...prev, propertyId];
+          });
+        },
+        clearCompareProperties: () => setComparedPropertyIds([]),
+        isCompareModalOpen,
+        setIsCompareModalOpen,
+        isLegalModalOpen,
+        setIsLegalModalOpen,
+        legalModalTab,
+        openLegalModal: (tab: 'privacy' | 'terms' | 'safety' = 'privacy') => {
+          setLegalModalTab(tab);
+          setIsLegalModalOpen(true);
+        },
         marketplaceProfiles,
         activeMarketplaceProfile,
         switchMarketplaceProfile,

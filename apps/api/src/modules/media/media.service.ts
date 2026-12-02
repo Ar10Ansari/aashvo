@@ -57,8 +57,12 @@ function toContractBucket(prismaBucket: MediaBucket): ContractBucket {
 }
 
 function sanitizeFileName(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+  const base = raw.split(/[\\/]/).pop() || 'upload';
+  return base.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 100) || 'file';
 }
+
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
+const PRIVATE_DOWNLOAD_TTL_SECONDS = 300; // 5 minutes, enforced identically by CloudStorageAdapter and LocalStorageAdapter
 
 @Injectable()
 export class MediaService {
@@ -79,13 +83,29 @@ export class MediaService {
     dto: PresignedUploadDto,
     meta?: { ipAddress?: string | null; requestId?: string | null },
   ): Promise<PresignedUploadResponseDto> {
-    const isImage = (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(dto.contentType);
-    const isDoc = (ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(dto.contentType);
+    const normalizedType = dto.contentType.trim().toLowerCase();
+    const isImage = (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(normalizedType);
+    const isDoc = (ALLOWED_DOCUMENT_MIME_TYPES as readonly string[]).includes(normalizedType);
+    const isPublicBucket = dto.bucket === 'property-photos' || dto.bucket === 'user-avatars';
+
+    if (isPublicBucket && !isImage) {
+      throw new BadRequestException({
+        code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
+        message: `Only image types (${ALLOWED_IMAGE_MIME_TYPES.join(', ')}) are permitted in public media buckets.`,
+      });
+    }
 
     if (!isImage && !isDoc) {
       throw new BadRequestException({
         code: ERROR_CODES.UNSUPPORTED_MEDIA_TYPE,
         message: `Content type "${dto.contentType}" is not supported. Allowed types: ${[...ALLOWED_IMAGE_MIME_TYPES, ...ALLOWED_DOCUMENT_MIME_TYPES].join(', ')}`,
+      });
+    }
+
+    if (dto.bucket === 'user-avatars' && dto.sizeBytes > MAX_AVATAR_SIZE_BYTES) {
+      throw new BadRequestException({
+        code: ERROR_CODES.FILE_TOO_LARGE,
+        message: `Avatar exceeds maximum allowed size of 5MB (${dto.sizeBytes} bytes).`,
       });
     }
 
@@ -103,13 +123,7 @@ export class MediaService {
       });
     }
 
-    // Role-based bucket access checks
-    if (dto.bucket === 'property-photos' && role !== 'owner' && role !== 'broker' && role !== 'admin') {
-      // Allow renters only if uploading room photos for flatmate profile
-      // Checked at property/flatmate attachment time
-    }
-
-    const isPublic = dto.bucket === 'property-photos' || dto.bucket === 'user-avatars';
+    const isPublic = isPublicBucket;
     const prismaBucket = toPrismaBucket(dto.bucket);
     const safeName = sanitizeFileName(dto.fileName);
     const objectKey = `${dto.bucket}/${userId}/${randomUUID()}-${safeName}`;
@@ -250,7 +264,7 @@ export class MediaService {
     }
 
     const contractBucket = toContractBucket(asset.bucket);
-    const expiresInSeconds = 900; // 15 minutes
+    const expiresInSeconds = PRIVATE_DOWNLOAD_TTL_SECONDS; // Strictly capped to 300s (5 minutes)
     const downloadUrl = await this.storage.getPresignedDownloadUrl(
       contractBucket,
       asset.objectKey,
