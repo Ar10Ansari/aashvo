@@ -123,7 +123,32 @@ npm run api:dev
 
 # Terminal 2: Start React Frontend (http://localhost:5173)
 npm run dev
+
+# Terminal 3 (Optional): Start FastAPI AI Microservice (http://127.0.0.1:8001)
+cd apps/ai
+uv sync --extra dev
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
+
+---
+
+## 🧠 Aashvo AI Capabilities & Architecture (`apps/ai/` + `apps/api/src/modules/ai/`)
+
+Aashvo integrates Google Gemini (`google-genai`), PostgreSQL `pgvector` Hybrid RRF retrieval, and LangGraph behind zero-trust NestJS RBAC/IDOR guardrails:
+
+```
+React 18 UI ──▶ NestJS Core API (/api/v1/ai/*) ──▶ FastAPI AI Microservice (apps/ai, /internal/v1/*)
+                     │                                     ├── Google Gemini (gemini-2.5-flash & gemini-embedding-001 768d)
+                     │                                     ├── LangGraph Stateful Support Copilot (HITL Gate)
+                     │                                     └── Langfuse v3 (PII-Masked Traces)
+                     ▼                                     ▼
+                PostgreSQL 16/18 + pgvector (ai_document_chunks, ai_pending_actions, ai_telemetry_logs)
+```
+
+1. **Ask Aashvo AI (`POST /api/v1/ai/search`):** Hybrid `pgvector` HNSW cosine (`<=>`) + PostgreSQL FTS (`ts_rank_cd`) Reciprocal Rank Fusion across verified active listings and Aashvo FAQ/privacy policies, with prompt-injection fencing and masked citations.
+2. **AI Listing Intelligence (`POST /api/v1/ai/listings/analyze` + `.../decision`):** Extracts structured rent, deposit, furnishing, category, amenities, and SSRF-validated photo tags into `ai_pending_actions` requiring explicit owner/moderator approval before persistence.
+3. **LangGraph Support Copilot (`POST /api/v1/ai/support/tickets/:id/copilot` + `.../decision`):** Triages support tickets, retrieves policy guidance, checks read-only SLA context, drafts replies, and enforces mandatory moderator approval before any user-facing reply is dispatched.
+4. **AI Evals & Observability (`GET /api/v1/ai/metrics/overview` & `apps/ai/app/evals/run_eval.py`):** Tracks token cost, latency, fallback rate, injection blocks, Recall@5, MRR, groundedness, citation coverage, and PII leak rate.
 
 ---
 
@@ -148,6 +173,9 @@ npm run api:build
 
 # 5. OpenAPI Specification Generation
 npm run api:openapi
+
+# 6. Python AI Microservice Lint, Typecheck, Tests & Offline Eval Gate
+cd apps/ai && uv run ruff check app tests && uv run mypy app && uv run pytest -v && uv run python -m app.evals.run_eval
 ```
 
 ---

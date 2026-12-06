@@ -132,3 +132,16 @@ docs/
 ## 9. Historical Archive (`docs/archive/`)
 
 The [`docs/archive/`](./archive/) folder contains historical sprint planning documents, superseded release audits, pre-launch checklists, and point-in-time test reports preserved for institutional knowledge and audit compliance.
+
+---
+
+## 10. AI Engineering & Gemini Integration (`docs/AI_*.md`)
+
+| Document | Purpose |
+| :--- | :--- |
+| [`AI_READINESS_AUDIT.md`](./AI_READINESS_AUDIT.md) | Repository, database, extension, and safety readiness audit prior to AI transformation. |
+| [`AI_TARGET_ARCHITECTURE.md`](./AI_TARGET_ARCHITECTURE.md) | Dual-stack NestJS + FastAPI + pgvector + Google Gemini + LangGraph architecture specification. |
+| [`AI_SECURITY_REQUIREMENTS.md`](./AI_SECURITY_REQUIREMENTS.md) | Prompt-injection defense, SSRF prevention, PII redaction, internal service auth, and HITL gates. |
+| [`AI_IMPLEMENTATION_ROADMAP.md`](./AI_IMPLEMENTATION_ROADMAP.md) | Phased engineering execution plan across DB, Python microservice, NestJS gateway, React UI, and evals. |
+| [`AI_EVALUATION_PLAN.md`](./AI_EVALUATION_PLAN.md) | Retrieval (Recall@5, MRR), groundedness, injection defense, and online telemetry metrics gates. |
+| [`AI_RELEASE_REPORT.md`](./AI_RELEASE_REPORT.md) | Observed verification results, Neon staging database check, and remaining secret activation gates. |

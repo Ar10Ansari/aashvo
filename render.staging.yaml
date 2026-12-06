@@ -109,3 +109,48 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
+
+      # Optional AI Microservice Sidecar (Set both in Render Staging Dashboard once aashvo-ai-staging is live)
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_INTERNAL_SHARED_SECRET
+        sync: false
+
+  - type: web
+    name: aashvo-ai-staging
+    runtime: python
+    plan: free
+    region: singapore
+    branch: infra/neon-staging
+    rootDir: apps/ai
+    buildCommand: pip install --upgrade pip && pip install .
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health/live
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: LOG_LEVEL
+        value: info
+      - key: DATABASE_URL
+        sync: false
+      - key: AI_INTERNAL_SHARED_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_VISION_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: GEMINI_EMBEDDING_DIM
+        value: 768
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
+      - key: AI_ALLOWED_IMAGE_HOSTS
+        value: images.unsplash.com,assets.aashvo.in,cdn.staging.aashvo.in
