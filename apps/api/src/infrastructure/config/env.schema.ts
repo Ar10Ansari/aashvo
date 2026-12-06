@@ -171,6 +171,15 @@ const rawEnvSchema = z
     RESEND_API_KEY: z.string().trim().optional(),
     MAIL_FROM: z.string().trim().default('Aashvo <no-reply@aashvo.in>'),
     API_PUBLIC_BASE_URL: z.string().trim().optional(),
+    AI_SERVICE_URL: z
+      .string()
+      .trim()
+      .optional()
+      .refine(
+        (val) => !val || val.startsWith('http://') || val.startsWith('https://'),
+        'AI_SERVICE_URL must use http:// or https:// when specified',
+      ),
+    AI_INTERNAL_SHARED_SECRET: z.string().trim().optional(),
   })
   .superRefine((cfg, ctx) => {
     // Cryptographically ensure public and private keys belong to the exact same RSA keypair
@@ -262,6 +271,21 @@ const rawEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['DIRECT_URL'],
         message: 'placeholder database credentials are forbidden in staging/production',
+      });
+    }
+
+    if (
+      (cfg.NODE_ENV === 'staging' || cfg.NODE_ENV === 'production') &&
+      cfg.AI_SERVICE_URL &&
+      (!cfg.AI_INTERNAL_SHARED_SECRET ||
+        cfg.AI_INTERNAL_SHARED_SECRET.length < 32 ||
+        PLACEHOLDER_MARKER.test(cfg.AI_INTERNAL_SHARED_SECRET))
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['AI_INTERNAL_SHARED_SECRET'],
+        message:
+          'AI_INTERNAL_SHARED_SECRET (>=32 chars, no placeholder markers) is required when AI_SERVICE_URL is set in staging/production',
       });
     }
   });

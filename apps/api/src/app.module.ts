@@ -27,6 +27,7 @@ import { PropertiesModule } from './modules/properties/properties.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SavedModule } from './modules/saved/saved.module';
 import { SupportModule } from './modules/support/support.module';
+import { AiModule } from './modules/ai/ai.module';
 import { UsersModule } from './modules/users/users.module';
 import { VisitsModule } from './modules/visits/visits.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -62,6 +63,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     ReviewsModule,
     DisputesModule,
     SupportModule,
+    AiModule,
     SavedModule,
     VisitsModule,
     NotificationsModule,
