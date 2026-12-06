@@ -4,6 +4,8 @@ import { PropertyType, RoomType, ProviderType, FurnishingStatus, GenderPreferenc
 import { X, Check, ArrowRight, ArrowLeft, Sparkles, MapPin, Navigation, UtensilsCrossed, ShieldAlert, Building2, Users, Upload } from 'lucide-react';
 import { formatINR } from '../../utils/formatters';
 import { uploadPropertyPhoto, validateStorageFile } from '../../services/storageService';
+import { AiListingAssistantCard } from '../ai/AiListingAssistantCard';
+import type { AiListingDraftPayload } from '@aashvo/contracts';
 
 interface ListPropertyModalProps {
   onClose: () => void;
@@ -401,6 +403,34 @@ export const ListPropertyModal: React.FC<ListPropertyModalProps> = ({ onClose })
           {/* STEP 1: CATEGORY HIERARCHY & NATIONWIDE LOCATION */}
           {step === 1 && (
             <div className="space-y-6">
+              <AiListingAssistantCard
+                cityHint={city}
+                localityHint={locality}
+                imageUrls={images}
+                onNotify={showToast}
+                onApproveDraft={(draft: AiListingDraftPayload) => {
+                  if (draft.category === 'family_stays') {
+                    handleIntentChange('family_stays');
+                  } else if (draft.roomType === 'entire_flat') {
+                    handleIntentChange('entire_flats');
+                  } else if (draft.category) {
+                    handleIntentChange('flats_rooms');
+                  }
+                  if (draft.title) setTitle(draft.title);
+                  if (draft.description) setDescription(draft.description);
+                  if (draft.city) setCity(draft.city);
+                  if (draft.locality) setLocality(draft.locality);
+                  if (draft.roomType) setRoomType(draft.roomType);
+                  if (draft.furnishing) setFurnishing(draft.furnishing);
+                  if (draft.mealsOffered) setMealsOffered(draft.mealsOffered);
+                  if (draft.rentAmount && draft.rentAmount > 0) setRent(draft.rentAmount);
+                  if (draft.depositAmount && draft.depositAmount >= 0) setDeposit(draft.depositAmount);
+                  if (draft.amenities && draft.amenities.length > 0) {
+                    setSelectedAmenities((prev) => Array.from(new Set([...prev, ...draft.amenities!])));
+                  }
+                }}
+              />
+
               {/* Category Selection */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-charcoal-700 mb-2">

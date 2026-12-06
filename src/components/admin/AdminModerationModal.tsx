@@ -6,6 +6,9 @@ import { TicketStatus, TicketPriority } from '../../types';
 import { canTransitionTicketStatus } from '../../services/supportService';
 import { isTrustedAdminSession } from '../../services/authorizationService';
 import { reviewPropertyVerification, moderatePropertyInBackend } from '../../services/marketplaceService';
+import type { AiSupportCopilotResponse } from '@aashvo/contracts';
+import { decideAiSupportProposal, runAiSupportCopilot } from '../../services/aiService';
+import { AiOpsDashboardPanel } from '../ai/AiOpsDashboardPanel';
 import {
   X,
   ShieldCheck,
@@ -16,6 +19,9 @@ import {
   History,
   UserCheck,
   Award,
+  Activity,
+  Bot,
+  Check,
 } from 'lucide-react';
 
 interface AdminModerationModalProps {
@@ -37,7 +43,9 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
     showToast,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'listings' | 'reports' | 'tickets'>('tickets');
+  const [activeTab, setActiveTab] = useState<'listings' | 'reports' | 'tickets' | 'ai_ops'>('tickets');
+  const [copilotDraft, setCopilotDraft] = useState<AiSupportCopilotResponse | null>(null);
+  const [isCopilotRunning, setIsCopilotRunning] = useState(false);
 
   // Support Ticket Filters
   const [ticketStatusFilter, setTicketStatusFilter] = useState<string>('all');
@@ -295,6 +303,18 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
               >
                 <span>Inventory Moderation ({properties.length})</span>
               </button>
+
+              <button
+                onClick={() => setActiveTab('ai_ops')}
+                className={`py-2 px-3.5 rounded-xl transition-all flex items-center space-x-2 ${
+                  activeTab === 'ai_ops'
+                    ? 'bg-white text-forest-900 shadow-sm font-bold border border-charcoal-200/40'
+                    : 'text-charcoal-500 hover:text-charcoal-800'
+                }`}
+              >
+                <Activity className="w-4 h-4 text-forest-700" />
+                <span>AI Ops &amp; Evals</span>
+              </button>
             </div>
 
             {/* Scrollable Moderation Area */}
@@ -519,6 +539,92 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
                               </div>
                             )}
                           </div>
+
+                          {/* AI Support Copilot (LangGraph HITL Triage & Draft) */}
+                          {activeTicket.status !== 'closed' && (
+                            <div className="px-3 py-2 bg-forest-50/70 border-t border-forest-200/70 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-forest-900 flex items-center gap-1.5">
+                                  <Bot className="w-3.5 h-3.5 text-forest-700" />
+                                  <span>LangGraph Support Copilot (HITL)</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={isCopilotRunning}
+                                  onClick={async () => {
+                                    setIsCopilotRunning(true);
+                                    try {
+                                      const res = await runAiSupportCopilot(activeTicket.id);
+                                      setCopilotDraft(res);
+                                      setAdminReplyText(res.draftReply);
+                                      setIsInternalNote(false);
+                                    } catch (err) {
+                                      showToast(err instanceof Error ? err.message : 'Support Copilot unavailable.');
+                                    } finally {
+                                      setIsCopilotRunning(false);
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-forest-900 hover:bg-forest-800 disabled:opacity-50 text-white text-[11px] font-semibold"
+                                >
+                                  {isCopilotRunning ? 'Analyzing Ticket...' : 'Generate AI Triage & Draft'}
+                                </button>
+                              </div>
+
+                              {copilotDraft && copilotDraft.ticketId === activeTicket.id && (
+                                <div className="p-2.5 rounded-xl bg-white border border-forest-200 text-[11px] space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="font-bold text-charcoal-900">
+                                      Class: {copilotDraft.classification} · Priority: {copilotDraft.recommendedPriority.toUpperCase()}
+                                    </span>
+                                    {copilotDraft.requiresEscalation && (
+                                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                                        Escalation Recommended
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-charcoal-600">{copilotDraft.summary}</p>
+                                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await decideAiSupportProposal(copilotDraft.proposalId, {
+                                            decision: 'approve',
+                                            editedReply: adminReplyText.trim() || copilotDraft.draftReply,
+                                          });
+                                          showToast('Approved AI draft sent cleanly to ticket.');
+                                          setCopilotDraft(null);
+                                          setAdminReplyText('');
+                                        } catch (err) {
+                                          showToast(err instanceof Error ? err.message : 'Failed to approve draft.');
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>Approve &amp; Send Reply</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        try {
+                                          await decideAiSupportProposal(copilotDraft.proposalId, { decision: 'reject' });
+                                          setCopilotDraft(null);
+                                          setAdminReplyText('');
+                                          showToast('AI draft rejected without sending.');
+                                        } catch {
+                                          setCopilotDraft(null);
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-charcoal-100 hover:bg-charcoal-200 text-charcoal-700 font-semibold"
+                                    >
+                                      Reject Draft
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
 
                           {/* Admin Reply Composer with Toggle for Internal Note */}
                           <div className="p-3 bg-white border-t border-charcoal-200">
@@ -766,6 +872,9 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
                   })}
                 </div>
               )}
+
+              {/* TAB 4: AI OPS & EVALUATION METRICS */}
+              {activeTab === 'ai_ops' && <AiOpsDashboardPanel onNotify={showToast} />}
             </div>
           </>
         )}

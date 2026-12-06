@@ -17,8 +17,9 @@ import {
   Scale,
   X,
 } from 'lucide-react';
-import { FoodHabit, MealsOffered } from '../../types';
+import { FoodHabit, MealsOffered, RoomType } from '../../types';
 import { ScrollReveal } from '../motion/MotionPrimitives';
+import { AskAashvoAiPanel } from '../ai/AskAashvoAiPanel';
 
 export const DiscoverySection: React.FC = () => {
   const {
@@ -218,6 +219,22 @@ export const DiscoverySection: React.FC = () => {
           </div>
         </div>
       </ScrollReveal>
+
+      {/* Ask Aashvo AI Grounded Semantic Search & Policy Assistant */}
+      <AskAashvoAiPanel
+        properties={properties}
+        activeTab={activeTab}
+        maxRent={filters.maxBudget > 0 ? filters.maxBudget : undefined}
+        mealsOffered={selectedMealFilter}
+        roomType={
+          filters.roomType === 'private_room' ||
+          filters.roomType === 'shared_room' ||
+          filters.roomType === 'entire_flat'
+            ? (filters.roomType as RoomType)
+            : 'all'
+        }
+        onSelectProperty={setSelectedProperty}
+      />
 
       {/* Side-by-Side Comparison Floating Bar (Appears dynamically when 1+ properties shortlisted for compare) */}
       {compareCount > 0 && (
