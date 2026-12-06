@@ -3981,6 +3981,218 @@
         ]
       }
     },
+    "/api/v1/ai/search": {
+      "post": {
+        "operationId": "AiController_search",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSearchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded AI answer with verified property/policy citations"
+          }
+        },
+        "summary": "Ask Aashvo AI: hybrid pgvector RAG search across verified listings & policies",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/ingest": {
+      "post": {
+        "operationId": "AiController_ingest",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiIngestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Trigger incremental AI knowledge ingestion (Admin/Staff only)",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/listings/analyze": {
+      "post": {
+        "operationId": "AiController_analyzeListing",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiListingAnalyzeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Extract structured listing attributes & photo tags with HITL approval ledger",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/listings/proposals/{id}/decision": {
+      "post": {
+        "operationId": "AiController_decideListingProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiApprovalDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Approve or reject a pending AI listing draft proposal (owner/admin only)",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/support/tickets/{id}/copilot": {
+      "post": {
+        "operationId": "AiController_runSupportCopilot",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Run LangGraph Support Copilot triage & policy-grounded draft (Admin/Staff only)",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/support/proposals/{id}/decision": {
+      "post": {
+        "operationId": "AiController_decideSupportProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiApprovalDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Approve & send or reject a pending AI Support Copilot draft (Admin/Staff only)",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
+    "/api/v1/ai/metrics/overview": {
+      "get": {
+        "operationId": "AiController_getMetricsOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Fetch AI latency, token cost, fallback & evaluation metrics (Admin only)",
+        "tags": [
+          "AI & Search Intelligence"
+        ]
+      }
+    },
     "/api/v1/saved": {
       "post": {
         "operationId": "SavedController_saveItem",
@@ -8883,6 +9095,141 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "AiSearchDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "example": "Furnished private room near DLF Phase 2 under 18000 with WiFi"
+          },
+          "city": {
+            "type": "string",
+            "example": "Gurugram"
+          },
+          "locality": {
+            "type": "string",
+            "example": "DLF Phase 2"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "flats_rooms",
+              "family_stays"
+            ]
+          },
+          "roomType": {
+            "type": "string",
+            "enum": [
+              "private_room",
+              "shared_room",
+              "entire_flat"
+            ]
+          },
+          "maxRent": {
+            "type": "number",
+            "example": 20000
+          },
+          "mealsOffered": {
+            "type": "string",
+            "enum": [
+              "included",
+              "optional_extra",
+              "none"
+            ]
+          },
+          "includePolicies": {
+            "type": "boolean",
+            "default": true
+          },
+          "topK": {
+            "type": "number",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 12
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "AiIngestDto": {
+        "type": "object",
+        "properties": {
+          "syncFromDb": {
+            "type": "boolean",
+            "default": true
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "AiListingAnalyzeDto": {
+        "type": "object",
+        "properties": {
+          "propertyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rawNotes": {
+            "type": "string",
+            "example": "Fully furnished private room near Metro Gate 2, rent 18.5k, WiFi and AC included"
+          },
+          "imageUrls": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cityHint": {
+            "type": "string",
+            "example": "Gurugram"
+          },
+          "localityHint": {
+            "type": "string",
+            "example": "Sector 43"
+          }
+        },
+        "required": [
+          "rawNotes"
+        ]
+      },
+      "AiApprovalDecisionDto": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          },
+          "reviewNote": {
+            "type": "string",
+            "example": "Reviewed pricing and safety wording."
+          },
+          "editedReply": {
+            "type": "string",
+            "example": "Updated moderator reply text."
+          },
+          "editedUpdates": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "decision"
         ]
       },
       "CreateSavedItemDto": {

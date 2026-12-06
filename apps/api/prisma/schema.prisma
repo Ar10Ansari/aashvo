@@ -7,7 +7,7 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   directUrl  = env("DIRECT_URL")
-  extensions = [citext]
+  extensions = [citext, vector, pg_trgm]
 }
 
 // ==================== ENUMS ====================
@@ -1210,6 +1210,75 @@ model UserMatchingPreference {
   profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_matching_preferences")
+}
+
+// ==================== AI & VECTOR INFRASTRUCTURE ====================
+
+model AiDocumentChunk {
+  id             String                 @id @default(uuid()) @db.Uuid
+  sourceType     String                 @map("source_type") @db.VarChar(40)
+  sourceId       String                 @map("source_id") @db.VarChar(120)
+  chunkIndex     Int                    @default(0) @map("chunk_index")
+  title          String                 @db.VarChar(240)
+  content        String
+  metadata       Json                   @default("{}")
+  contentHash    String                 @map("content_hash") @db.VarChar(64)
+  embeddingModel String                 @default("gemini-embedding-001") @map("embedding_model") @db.VarChar(64)
+  embedding      Unsupported("vector(768)")?
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sourceType, sourceId, chunkIndex], map: "uq_ai_chunks_source_chunk")
+  @@index([sourceType, sourceId], map: "idx_ai_chunks_source_type")
+  @@map("ai_document_chunks")
+}
+
+model AiPendingAction {
+  id               String    @id @default(uuid()) @db.Uuid
+  workflowType     String    @map("workflow_type") @db.VarChar(48)
+  targetEntityType String    @map("target_entity_type") @db.VarChar(48)
+  targetEntityId   String?   @map("target_entity_id") @db.Uuid
+  requestedBy      String?   @map("requested_by") @db.Uuid
+  threadId         String?   @map("thread_id") @db.VarChar(120)
+  status           String    @default("pending_approval") @db.VarChar(32)
+  proposedPayload  Json      @map("proposed_payload")
+  diffSummary      String    @map("diff_summary")
+  confidenceScore  Decimal   @default(0) @map("confidence_score") @db.Decimal(4, 3)
+  citations        Json      @default("[]")
+  reviewerId       String?   @map("reviewer_id") @db.Uuid
+  reviewNote       String?   @map("review_note")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(6)
+
+  @@index([targetEntityType, targetEntityId, status], map: "idx_ai_pending_actions_target")
+  @@index([requestedBy, createdAt(sort: Desc)], map: "idx_ai_pending_actions_requester")
+  @@map("ai_pending_actions")
+}
+
+model AiTelemetryLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  requestId        String   @map("request_id") @db.VarChar(64)
+  feature          String   @db.VarChar(48)
+  model            String   @db.VarChar(64)
+  userId           String?  @map("user_id") @db.Uuid
+  inputTokens      Int      @default(0) @map("input_tokens")
+  outputTokens     Int      @default(0) @map("output_tokens")
+  embeddingTokens  Int      @default(0) @map("embedding_tokens")
+  estimatedCostUsd Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(10, 6)
+  latencyMs        Int      @default(0) @map("latency_ms")
+  retrievalMs      Int?     @map("retrieval_ms")
+  generationMs     Int?     @map("generation_ms")
+  fallbackUsed     Boolean  @default(false) @map("fallback_used")
+  injectionBlocked Boolean  @default(false) @map("injection_blocked")
+  langfuseTraceId  String?  @map("langfuse_trace_id") @db.VarChar(120)
+  status           String   @default("ok") @db.VarChar(32)
+  errorCode        String?  @map("error_code") @db.VarChar(64)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)], map: "idx_ai_telemetry_created_at")
+  @@index([feature, status, createdAt(sort: Desc)], map: "idx_ai_telemetry_feature_status")
+  @@map("ai_telemetry_logs")
 }
 
 
