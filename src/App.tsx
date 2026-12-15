@@ -62,6 +62,9 @@ const PropertyComparisonModal = lazy(() =>
 const LegalInfoModal = lazy(() =>
   import('./components/legal/LegalInfoModal').then(m => ({ default: m.LegalInfoModal }))
 );
+const AashvoAiConnectDrawer = lazy(() =>
+  import('./components/ai/AashvoAiConnectDrawer').then(m => ({ default: m.AashvoAiConnectDrawer }))
+);
 
 interface ModalFallbackProps {
   onClose?: () => void;
@@ -388,6 +391,11 @@ const MainLayout: React.FC = () => {
 
       {/* Global Status Toast */}
       <Toast />
+
+      {/* TensorPass AI Connect Concierge */}
+      <Suspense fallback={null}>
+        <AashvoAiConnectDrawer />
+      </Suspense>
     </div>
   );
 };

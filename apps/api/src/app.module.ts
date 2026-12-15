@@ -22,6 +22,7 @@ import { FlatmatesModule } from './modules/flatmates/flatmates.module';
 import { InquiriesModule } from './modules/inquiries/inquiries.module';
 import { InspectionsModule } from './modules/inspections/inspections.module';
 import { LocationsModule } from './modules/locations/locations.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { MediaModule } from './modules/media/media.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { PropertiesModule } from './modules/properties/properties.module';
@@ -66,6 +67,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     DisputesModule,
     SupportModule,
     AiModule,
+    McpModule,
     SavedModule,
     VisitsModule,
     NotificationsModule,

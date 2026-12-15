@@ -2,9 +2,9 @@
  * Privacy masking helpers for public-facing property, visit, and inquiry responses.
  */
 
-const EXACT_STREET_PREFIX_RE =
-  /^(?:flat|apt|apartment|house|h\.?\s*no\.?|plot|door|unit|room|floor|villa|bungalow|tower|wing)\b[^,;]*[,;\s-]*/i;
-const LEADING_NUMBER_BLOCK_RE = /^(?:#?\d+[A-Za-z]?(?:[/-]\d+[A-Za-z]?)?)\s*[,-]?\s*/;
+const EXACT_UNIT_SEGMENT_RE =
+  /\b(?:flat|apt|apartment|house|h\.?\s*no\.?|plot|door|unit|room|floor|villa|bungalow|tower|wing)\b\s*[#:.-]*[A-Za-z0-9/-]+(?:\s*[,;-]\s*|\s+)?/gi;
+const LEADING_NUMBER_BLOCK_RE = /^(?:#?\d+(?:[/-]\d+[A-Za-z]?)?)\s*[,-]?\s+(?!ft\b|m\b|km\b)/i;
 
 /**
  * Masks exact street/flat numbers in public property addresses while preserving
@@ -33,12 +33,13 @@ export function maskPublicAddress(
     lower.startsWith('behind ') ||
     lower.startsWith('sector ')
   ) {
-    return trimmed;
+    return trimmed.replace(EXACT_UNIT_SEGMENT_RE, '').replace(/[,;\s-]+$/g, '').trim() || fallback;
   }
 
   const stripped = trimmed
-    .replace(EXACT_STREET_PREFIX_RE, '')
+    .replace(EXACT_UNIT_SEGMENT_RE, '')
     .replace(LEADING_NUMBER_BLOCK_RE, '')
+    .replace(/^[,\s-]+|[,\s-]+$/g, '')
     .trim();
 
   if (stripped.length >= 4 && !/^\d+$/.test(stripped)) {
