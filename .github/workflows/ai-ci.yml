@@ -2,12 +2,12 @@ name: AI Service CI
 
 on:
   push:
-    branches: [master, infra/neon-staging, 'feat/**']
+    branches: [master, infra/neon-staging, feat/cto-platform-stabilization, 'feat/**']
     paths:
       - 'apps/ai/**'
       - '.github/workflows/ai-ci.yml'
   pull_request:
-    branches: [master, infra/neon-staging]
+    branches: [master, infra/neon-staging, feat/cto-platform-stabilization]
     paths:
       - 'apps/ai/**'
       - '.github/workflows/ai-ci.yml'

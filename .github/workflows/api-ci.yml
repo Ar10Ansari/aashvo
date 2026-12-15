@@ -2,13 +2,14 @@ name: API CI
 
 on:
   pull_request:
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'
       - 'package.json'
       - 'package-lock.json'
   push:
-    branches: [master, main, infra/neon-staging]
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'

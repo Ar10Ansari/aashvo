@@ -1,8 +1,12 @@
 # ====================================================================
 # AASHVO STAGING BLUEPRINT (RENDER.COM)
-# Target Service: aashvo-api-staging
+# Target Service: aashvo-api-staging & aashvo-ai-staging
 # Environment: staging
 # Dedicated Staging Configuration ONLY - Zero Production Resources
+# Branch: feat/cto-platform-stabilization (reconciled AI + Neon staging integration)
+# Note on Free-tier compatibility: Render plan: free does NOT support preDeployCommand.
+# Execute controlled manual migrations with:
+#   node apps/api/test/verify-and-migrate-neon.cjs deploy
 # ====================================================================
 
 services:
@@ -11,9 +15,8 @@ services:
     runtime: node
     plan: free
     region: singapore
-    branch: infra/neon-staging
+    branch: feat/cto-platform-stabilization
     buildCommand: npm ci --include=dev && npm run contracts:build && npm --workspace=apps/api run prisma:generate && npm --workspace=apps/api run build
-    preDeployCommand: node apps/api/test/verify-and-migrate-neon.cjs deploy
     startCommand: npm --workspace=apps/api run start
     healthCheckPath: /api/v1/health/live
     autoDeploy: true
@@ -121,7 +124,7 @@ services:
     runtime: python
     plan: free
     region: singapore
-    branch: infra/neon-staging
+    branch: feat/cto-platform-stabilization
     rootDir: apps/ai
     buildCommand: pip install --upgrade pip && pip install .
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT

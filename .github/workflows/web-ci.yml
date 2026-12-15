@@ -2,9 +2,9 @@ name: Web CI
 
 on:
   pull_request:
-    branches: [master, main, infra/neon-staging]
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
   push:
-    branches: [master, main, infra/neon-staging]
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
 
 jobs:
   web-quality-and-build:
