@@ -1367,6 +1367,10 @@ export class ConnectService {
       return msg;
     });
 
+    const scamPaymentRe =
+      /(?:upi|paytm|gpay|phonepe|token\s+money|advance\s+deposit|transfer\s+before\s+visit|booking\s+amount|bank\s+transfer)/i;
+    const hasPaymentTrigger = scamPaymentRe.test(created.content);
+
     return {
       id: created.id,
       matchId: created.matchId,
@@ -1374,6 +1378,176 @@ export class ConnectService {
       content: created.content,
       createdAt: created.createdAt.toISOString(),
       readAt: null,
+      ...(hasPaymentTrigger
+        ? {
+            safetyWarning:
+              'Safety reminder: Never transfer token money, UPI, or deposits before an in-person visit and signed agreement.',
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Returns deterministic compatibility trade-offs, icebreakers, caller profile coaching,
+   * and scam-prevention guidance without mutating the 7-dimension scoring weights.
+   */
+  async getCandidateInsights(callerId: string, targetUserId: string) {
+    if (callerId === targetUserId) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: 'Cannot generate match insights against your own profile.',
+      });
+    }
+
+    const [block, callerFlatmate, callerPref, targetFlatmate] = await Promise.all([
+      this.prisma.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: callerId, blockedId: targetUserId },
+            { blockerId: targetUserId, blockedId: callerId },
+          ],
+        },
+        select: { id: true },
+      }),
+      this.prisma.flatmateProfile.findUnique({ where: { userId: callerId } }),
+      this.prisma.userMatchingPreference.findUnique({ where: { userId: callerId } }),
+      this.prisma.flatmateProfile.findFirst({
+        where: {
+          userId: targetUserId,
+          isPublished: true,
+          discoveryHidden: false,
+          profile: { user: { accountStatus: 'active', deletedAt: null } },
+        },
+        include: { profile: { select: { fullName: true } } },
+      }),
+    ]);
+
+    if (block) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Target candidate is unavailable due to block restrictions.',
+      });
+    }
+
+    if (!targetFlatmate) {
+      throw new NotFoundException({
+        code: ERROR_CODES.FLATMATE_PROFILE_NOT_FOUND,
+        message: 'Target flatmate profile not found or hidden.',
+      });
+    }
+
+    const profileCoaching: string[] = [];
+    if (!callerFlatmate) {
+      profileCoaching.push('Publish your AASHVO Connect profile to unlock personalized compatibility breakdowns.');
+    } else {
+      if (!callerFlatmate.verified) {
+        profileCoaching.push('Verify your phone/ID in My Profile to build higher trust with hosts and flatmates.');
+      }
+      if (!callerFlatmate.moveInDate) {
+        profileCoaching.push('Add a target move-in window so candidates can align lease start dates.');
+      }
+      if (callerFlatmate.interests.length < 2) {
+        profileCoaching.push('Add 2+ lifestyle interests to improve shared icebreaker quality.');
+      }
+    }
+
+    const sharedInterests = callerFlatmate
+      ? callerFlatmate.interests.filter((i) =>
+          targetFlatmate.interests.some((t) => t.toLowerCase() === i.toLowerCase()),
+        )
+      : [];
+
+    const firstName = targetFlatmate.profile.fullName.split(/\s+/)[0] || 'them';
+    const tradeoffs: string[] = [];
+    let overallScore: number | null = null;
+    let breakdown: CompatibilityBreakdown | null = null;
+
+    if (callerFlatmate) {
+      const weights = callerPref
+        ? {
+            budget: callerPref.budgetWeight,
+            location: callerPref.locationWeight,
+            lifestyle: callerPref.lifestyleWeight,
+            food: callerPref.foodWeight,
+            sleep: callerPref.sleepWeight,
+            moveIn: callerPref.moveInWeight,
+            interests: callerPref.interestsWeight,
+          }
+        : undefined;
+
+      breakdown = computeDetailedCompatibility(
+        {
+          country: callerFlatmate.country,
+          state: callerFlatmate.state,
+          city: callerFlatmate.city,
+          targetLocalities: callerFlatmate.targetLocalities,
+          budgetMin: callerFlatmate.budgetMin ? Number(callerFlatmate.budgetMin) : null,
+          budgetMax: Number(callerFlatmate.budgetMax),
+          moveInDate: callerFlatmate.moveInDate,
+          moveInFlexible: callerFlatmate.moveInFlexible,
+          foodHabit: callerFlatmate.foodHabit,
+          sleepRoutine: callerFlatmate.sleepRoutine,
+          cleanliness: callerFlatmate.cleanliness,
+          smoking: callerFlatmate.smoking,
+          drinking: callerFlatmate.drinking,
+          petFriendly: callerFlatmate.petFriendly,
+          socialLifestyle: callerFlatmate.socialLifestyle,
+          wfhHabits: callerFlatmate.wfhHabits,
+          interests: callerFlatmate.interests,
+        },
+        {
+          country: targetFlatmate.country,
+          state: targetFlatmate.state,
+          city: targetFlatmate.city,
+          targetLocalities: targetFlatmate.targetLocalities,
+          budgetMin: targetFlatmate.budgetMin ? Number(targetFlatmate.budgetMin) : null,
+          budgetMax: Number(targetFlatmate.budgetMax),
+          moveInDate: targetFlatmate.moveInDate,
+          moveInFlexible: targetFlatmate.moveInFlexible,
+          foodHabit: targetFlatmate.foodHabit,
+          sleepRoutine: targetFlatmate.sleepRoutine,
+          cleanliness: targetFlatmate.cleanliness,
+          smoking: targetFlatmate.smoking,
+          drinking: targetFlatmate.drinking,
+          petFriendly: targetFlatmate.petFriendly,
+          socialLifestyle: targetFlatmate.socialLifestyle,
+          wfhHabits: targetFlatmate.wfhHabits,
+          interests: targetFlatmate.interests,
+        },
+        weights,
+      );
+      overallScore = breakdown.overallScore;
+
+      if (callerFlatmate.sleepRoutine !== targetFlatmate.sleepRoutine) {
+        tradeoffs.push(`Sleep schedule differs (${callerFlatmate.sleepRoutine} vs ${targetFlatmate.sleepRoutine}).`);
+      }
+      if (callerFlatmate.foodHabit !== targetFlatmate.foodHabit) {
+        tradeoffs.push(`Food preference differs (${callerFlatmate.foodHabit} vs ${targetFlatmate.foodHabit}).`);
+      }
+      if (callerFlatmate.cleanliness !== targetFlatmate.cleanliness) {
+        tradeoffs.push(`Cleanliness style differs (${callerFlatmate.cleanliness} vs ${targetFlatmate.cleanliness}).`);
+      }
+    }
+
+    const icebreakers = [
+      sharedInterests.length > 0
+        ? `Hey ${firstName}! Noticed we both enjoy ${sharedInterests[0]} — which localities in ${targetFlatmate.city} are top of your list?`
+        : `Hey ${firstName}! How are you planning your move-in timeline in ${targetFlatmate.city}?`,
+      `Would love to compare WFH schedules, utility split preferences, and house rules before we tour a place.`,
+    ];
+
+    return {
+      targetUserId,
+      targetDisplayName: firstName,
+      overallScore,
+      dimensions: breakdown,
+      tradeoffs,
+      icebreakers,
+      profileCoaching,
+      safetyGuidance: [
+        'Keep initial conversations inside Aashvo Connect.',
+        'Never transfer token money, UPI, or advance deposits before inspecting the property in person.',
+      ],
     };
   }
 

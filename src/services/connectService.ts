@@ -587,6 +587,36 @@ export const connectService = {
     }
   },
 
+  async getCandidateInsights(targetUserId: string): Promise<{
+    targetUserId: string;
+    targetDisplayName: string;
+    overallScore: number | null;
+    tradeoffs: string[];
+    icebreakers: string[];
+    profileCoaching: string[];
+    safetyGuidance: string[];
+  }> {
+    try {
+      return await apiClient.get(`/connect/candidates/${targetUserId}/insights`);
+    } catch {
+      return {
+        targetUserId,
+        targetDisplayName: 'Match',
+        overallScore: null,
+        tradeoffs: [],
+        icebreakers: [
+          'Hey! Curious what move-in timeline and localities you are prioritizing right now.',
+          'Would you like to align on WFH hours, kitchen setup, and utility splits?',
+        ],
+        profileCoaching: [],
+        safetyGuidance: [
+          'Keep initial conversations inside Aashvo Connect.',
+          'Never send advance UPI/deposits prior to an in-person inspection.',
+        ],
+      };
+    }
+  },
+
   /**
    * Resets demo state (useful for test suites or resets).
    */

@@ -15,6 +15,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   FurnishingStatus as PrismaFurnishingStatus,
@@ -30,8 +31,10 @@ import {
   type PropertyPhoto,
 } from '@prisma/client';
 import { maskPublicAddress } from '../../common/utils/privacy-mask.util';
+import { BoundedLruCache } from '../../common/utils/bounded-lru-cache';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
+import { BackgroundJobsService } from '../jobs/background-jobs.service';
 import type {
   CreatePropertyDto,
   ModeratePropertyDto,
@@ -59,12 +62,20 @@ type PropertyWithPhotosAndOwner = Property & {
 
 @Injectable()
 export class PropertiesService {
-  private readonly searchCache = new Map<string, { data: PaginatedPropertiesResponseDto; expiresAt: number }>();
+  private readonly searchCache = new BoundedLruCache<string, PaginatedPropertiesResponseDto>(100, 15_000);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly jobsService?: BackgroundJobsService,
   ) {}
+
+  private enqueueReindexSafely(propertyId: string, action: 'upsert' | 'delete'): void {
+    if (!this.jobsService) return;
+    void this.jobsService.enqueuePropertyReindexJob(propertyId, action).catch(() => {
+      // Never fail primary property operation on background enqueue error
+    });
+  }
 
   public clearSearchCache(): void {
     this.searchCache.clear();
@@ -276,6 +287,7 @@ export class PropertiesService {
     });
 
     this.clearSearchCache();
+    this.enqueueReindexSafely(created.id, 'upsert');
     return this.toDetail(created as PropertyWithPhotosAndOwner, true);
   }
 
@@ -482,6 +494,7 @@ export class PropertiesService {
     });
 
     this.clearSearchCache();
+    this.enqueueReindexSafely(updated.id, 'upsert');
     return this.toDetail(updated as PropertyWithPhotosAndOwner, true);
   }
 
@@ -525,6 +538,7 @@ export class PropertiesService {
     });
 
     this.clearSearchCache();
+    this.enqueueReindexSafely(propertyId, 'delete');
   }
 
   async getPropertyById(
@@ -577,8 +591,8 @@ export class PropertiesService {
   async searchProperties(query: SearchPropertiesQueryDto): Promise<PaginatedPropertiesResponseDto> {
     const cacheKey = this.getSearchCacheKey(query);
     const cached = this.searchCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return JSON.parse(JSON.stringify(cached.data));
+    if (cached) {
+      return JSON.parse(JSON.stringify(cached));
     }
 
     const page = Math.max(1, query.page ?? 1);
@@ -652,15 +666,7 @@ export class PropertiesService {
       },
     };
 
-    // Cache bounded to 100 entries with 15s TTL (instance-local bounded cache)
-    if (this.searchCache.size >= 100) {
-      const oldestKey = this.searchCache.keys().next().value;
-      if (oldestKey) this.searchCache.delete(oldestKey);
-    }
-    this.searchCache.set(cacheKey, {
-      data: JSON.parse(JSON.stringify(result)),
-      expiresAt: Date.now() + 15000,
-    });
+    this.searchCache.set(cacheKey, JSON.parse(JSON.stringify(result)));
 
     return result;
   }
@@ -754,6 +760,7 @@ export class PropertiesService {
     });
 
     this.clearSearchCache();
+    this.enqueueReindexSafely(updated.id, updated.status === 'active' ? 'upsert' : 'delete');
     return this.toDetail(updated as PropertyWithPhotosAndOwner, true);
   }
 

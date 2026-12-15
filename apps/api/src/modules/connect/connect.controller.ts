@@ -65,6 +65,16 @@ export class ConnectController {
     return this.connectService.discoverCandidates(user?.id ?? null, query);
   }
 
+  @Get('candidates/:targetUserId/insights')
+  @ApiOperation({ summary: 'Get compatibility trade-offs, icebreakers, and safety guidance for a candidate' })
+  @ApiResponse({ status: 200, description: 'Compatibility insights & coaching' })
+  async getCandidateInsights(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('targetUserId', ParseUUIDPipe) targetUserId: string,
+  ) {
+    return this.connectService.getCandidateInsights(user.id, targetUserId);
+  }
+
   @Post(['swipe', 'interests'])
   @ApiOperation({ summary: 'Express interest (swipe right) or pass on a candidate profile' })
   @ApiResponse({ status: 201, description: 'Swipe recorded; returns mutual match if reciprocal like exists' })

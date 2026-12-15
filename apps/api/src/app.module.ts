@@ -21,6 +21,7 @@ import { FamilyStaysModule } from './modules/family-stays/family-stays.module';
 import { FlatmatesModule } from './modules/flatmates/flatmates.module';
 import { InquiriesModule } from './modules/inquiries/inquiries.module';
 import { InspectionsModule } from './modules/inspections/inspections.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { MediaModule } from './modules/media/media.module';
@@ -68,6 +69,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     SupportModule,
     AiModule,
     McpModule,
+    JobsModule,
     SavedModule,
     VisitsModule,
     NotificationsModule,
