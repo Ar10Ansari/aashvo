@@ -5,8 +5,10 @@ import { SupportTicket, TicketCategory, TicketStatus } from '../../types';
 import {
   validateTicketSubmission,
   validateTicketAttachment,
+  lookupGuestSupportTicketFromBackend,
   fetchGuestSupportTicketFromSupabase,
 } from '../../services/supportService';
+import { apiClient } from '../../services/apiClient';
 import { isLiveBackendConfigured } from '../../services/supabase';
 import {
   X,
@@ -222,7 +224,15 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
       return;
     }
 
-    if (isLiveBackendConfigured) {
+    // Authoritative NestJS guest lookup (try backend REST first, legacy fallback only if explicitly unconfigured)
+    const backendLookup = await lookupGuestSupportTicketFromBackend(trimmedNumber, trimmedEmail);
+    if (backendLookup.success && backendLookup.ticket) {
+      setGuestTicket(backendLookup.ticket);
+      setSelectedTicketId(backendLookup.ticket.id);
+      return;
+    }
+
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured) {
       const result = await fetchGuestSupportTicketFromSupabase(trimmedNumber, trimmedEmail);
       if (result.success && result.ticket) {
         setGuestTicket(result.ticket);
@@ -230,6 +240,13 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
         return;
       }
       setGuestLookupError(result.error || 'No matching ticket found for that Reference Number and Email combination.');
+      return;
+    }
+
+    if (import.meta.env.PROD || isLiveBackendConfigured) {
+      setGuestLookupError(
+        backendLookup.error || 'No matching ticket found for that Reference Number and Email combination.',
+      );
       return;
     }
 

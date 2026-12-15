@@ -180,6 +180,14 @@ const rawEnvSchema = z
         'AI_SERVICE_URL must use http:// or https:// when specified',
       ),
     AI_INTERNAL_SHARED_SECRET: z.string().trim().optional(),
+    SMS_PROVIDER: z.enum(['disabled', 'msg91', 'twilio']).default('disabled'),
+    MSG91_AUTH_KEY: z.string().trim().optional(),
+    MSG91_TEMPLATE_ID: z.string().trim().optional(),
+    MSG91_SENDER_ID: z.string().trim().optional(),
+    TWILIO_ACCOUNT_SID: z.string().trim().optional(),
+    TWILIO_AUTH_TOKEN: z.string().trim().optional(),
+    TWILIO_FROM_NUMBER: z.string().trim().optional(),
+    PHONE_OTP_PEPPER: z.string().trim().min(16).optional(),
   })
   .superRefine((cfg, ctx) => {
     // Cryptographically ensure public and private keys belong to the exact same RSA keypair
@@ -271,6 +279,26 @@ const rawEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['DIRECT_URL'],
         message: 'placeholder database credentials are forbidden in staging/production',
+      });
+    }
+
+    if (cfg.SMS_PROVIDER === 'msg91' && (!cfg.MSG91_AUTH_KEY || !cfg.MSG91_TEMPLATE_ID)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MSG91_AUTH_KEY'],
+        message: 'MSG91_AUTH_KEY and MSG91_TEMPLATE_ID are required when SMS_PROVIDER=msg91',
+      });
+    }
+
+    if (
+      cfg.SMS_PROVIDER === 'twilio' &&
+      (!cfg.TWILIO_ACCOUNT_SID || !cfg.TWILIO_AUTH_TOKEN || !cfg.TWILIO_FROM_NUMBER)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['TWILIO_ACCOUNT_SID'],
+        message:
+          'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_FROM_NUMBER are required when SMS_PROVIDER=twilio',
       });
     }
 

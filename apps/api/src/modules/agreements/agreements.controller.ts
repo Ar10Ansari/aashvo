@@ -118,5 +118,22 @@ export class AgreementsController {
   ): Promise<RentPaymentRecordResponseDto[]> {
     return this.agreementsService.getAgreementPayments(id, user.id, user.role);
   }
+
+  @Patch(':id/payments/:paymentId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Confirm receipt of a logged rent/deposit payment (recipient landlord or admin)' })
+  @ApiResponse({ status: 200, type: RentPaymentRecordResponseDto })
+  @ApiResponse({ status: 403, description: 'Forbidden: only recipient landlord may confirm' })
+  async confirmPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @Req() req: RequestWithId,
+  ): Promise<RentPaymentRecordResponseDto> {
+    return this.agreementsService.confirmPayment(id, paymentId, user.id, user.role, {
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+  }
 }
 

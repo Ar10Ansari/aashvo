@@ -186,7 +186,7 @@ export const RentalTrustModal: React.FC<RentalTrustModalProps> = ({
 
   const handleConfirmPayment = async (paymentId: string) => {
     if (!currentUser || !selectedAgreement) return;
-    const res = await confirmPaymentByLandlord(paymentId, currentUser);
+    const res = await confirmPaymentByLandlord(paymentId, currentUser, selectedAgreement.id);
     if (res.success) {
       setFeedbackMsg({ type: 'success', text: 'Payment receipt confirmed.' });
       loadAgreementSubData(selectedAgreement.id);

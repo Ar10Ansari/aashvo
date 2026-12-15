@@ -1043,14 +1043,19 @@ export function mapBackendPropertyToApp(item: any): Property {
     electricityPerUnit: item.electricityRatePerUnit ? Number(item.electricityRatePerUnit) : 8,
     brokerageFee: Number(item.brokerageFee || 0),
     providerType: item.providerType || 'owner',
-    providerName: 'Verified Host',
+    providerName: item.owner?.fullName || 'Verified Host',
     providerContact: 'Verified via Aashvo',
     furnishing: item.furnishing || 'semi_furnished',
     bedrooms: Number(item.bedrooms || 1),
     bathrooms: Number(item.bathrooms || 1),
     availableFrom: item.availableFrom || 'Immediately',
     lastVerifiedDate: item.createdAt || new Date().toISOString(),
-    images: item.primaryPhotoUrl ? [item.primaryPhotoUrl] : [],
+    images:
+      Array.isArray(item.photos) && item.photos.length > 0
+        ? item.photos.map((p: any) => (typeof p === 'string' ? p : p?.photoUrl)).filter(Boolean)
+        : item.primaryPhotoUrl
+          ? [item.primaryPhotoUrl]
+          : [],
     amenities: item.amenities || [],
     rules: item.houseRules || [],
     genderPreference: item.genderPreference || 'any',
@@ -1237,6 +1242,17 @@ export async function fetchMyPropertiesFromBackend(): Promise<{ success: boolean
     return { success: true, properties };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch owner properties';
+    return { success: false, error: message };
+  }
+}
+
+export async function fetchAllPropertiesForAdminFromBackend(): Promise<{ success: boolean; properties?: Property[]; error?: string }> {
+  try {
+    const res = await apiClient.get<any[]>('/properties/admin');
+    const properties = (res || []).map(mapBackendPropertyToApp);
+    return { success: true, properties };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch admin properties';
     return { success: false, error: message };
   }
 }

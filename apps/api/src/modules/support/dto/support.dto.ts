@@ -1,7 +1,9 @@
 import {
+  SAFETY_REPORT_STATUSES,
   TICKET_PRIORITIES,
   TICKET_SENDER_ROLES,
   TICKET_STATUSES,
+  type SafetyReportStatus,
   type SupportTicketView,
   type TicketMessageView,
   type TicketPriority,
@@ -132,14 +134,57 @@ export class CreateTicketMessageDto {
 }
 
 export class UpdateTicketStatusDto {
-  @ApiProperty({ enum: TICKET_STATUSES, example: 'resolved' })
+  @ApiPropertyOptional({ enum: TICKET_STATUSES, example: 'resolved' })
+  @IsOptional()
   @IsIn(TICKET_STATUSES)
-  status!: TicketStatus;
+  status?: TicketStatus;
+
+  @ApiPropertyOptional({ enum: TICKET_PRIORITIES, example: 'high' })
+  @IsOptional()
+  @IsIn(TICKET_PRIORITIES)
+  priority?: TicketPriority;
 
   @ApiPropertyOptional({ example: '85e0bf54-8c08-4177-bb89-53b0a2bfce70' })
   @IsOptional()
   @IsUUID('4')
   assignedTo?: string;
+}
+
+export class GuestTicketReplyDto {
+  @ApiProperty({ example: 'ASH-TKT-A1B2C3D4' })
+  @IsString()
+  @MinLength(4)
+  @MaxLength(32)
+  ticketNumber!: string;
+
+  @ApiProperty({ example: 'rahul.sharma@example.com' })
+  @IsEmail()
+  @MaxLength(254)
+  userEmail!: string;
+
+  @ApiPropertyOptional({ example: 'Rahul Sharma' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  senderName?: string;
+
+  @ApiProperty({ example: 'Here is an update on my inquiry.' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(5000)
+  message!: string;
+}
+
+export class UpdateSafetyReportStatusDto {
+  @ApiProperty({ enum: SAFETY_REPORT_STATUSES, example: 'resolved' })
+  @IsIn(SAFETY_REPORT_STATUSES)
+  status!: SafetyReportStatus;
+
+  @ApiPropertyOptional({ example: 'Verified complaint and paused offending listing.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  adminNotes?: string;
 }
 
 export class TicketMessageResponseDto implements TicketMessageView {
@@ -271,8 +316,17 @@ export class SafetyReportResponseDto {
   @ApiProperty()
   id!: string;
 
+  @ApiProperty({ nullable: true })
+  reporterId!: string | null;
+
+  @ApiProperty({ nullable: true })
+  reporterEmail!: string | null;
+
   @ApiProperty()
   targetType!: string;
+
+  @ApiProperty({ nullable: true })
+  targetId!: string | null;
 
   @ApiProperty()
   targetTitle!: string;
@@ -281,13 +335,28 @@ export class SafetyReportResponseDto {
   reasonCode!: string;
 
   @ApiProperty()
+  details!: string;
+
+  @ApiProperty({ nullable: true })
+  evidenceUrl!: string | null;
+
+  @ApiProperty()
   status!: string;
 
   @ApiProperty()
   priority!: string;
 
+  @ApiProperty({ nullable: true })
+  adminNotes!: string | null;
+
   @ApiProperty()
   createdAt!: string;
+
+  @ApiProperty({ nullable: true })
+  reviewedAt!: string | null;
+
+  @ApiProperty({ nullable: true })
+  reviewedBy!: string | null;
 }
 
 

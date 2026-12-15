@@ -88,7 +88,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
     }
     const res = await moderatePropertyInBackend(id, 'active');
     if (res.success) {
-      updatePropertyStatus(id, 'active');
+      updatePropertyStatus(id, 'active', { skipBackendSync: true });
       showToast('Listing approved and published to marketplace.');
     } else {
       showToast(res.error || 'Failed to moderate listing.');
@@ -102,7 +102,7 @@ export const AdminModerationModal: React.FC<AdminModerationModalProps> = ({ onCl
     }
     const res = await moderatePropertyInBackend(id, 'paused');
     if (res.success) {
-      updatePropertyStatus(id, 'paused');
+      updatePropertyStatus(id, 'paused', { skipBackendSync: true });
       showToast('Listing paused.');
     } else {
       showToast(res.error || 'Failed to pause listing.');

@@ -22,6 +22,13 @@ import {
   dispatchSupportNotification,
   createSupportTicketInBackend,
   createGuestSupportTicketInBackend,
+  addTicketMessageInBackend,
+  addGuestTicketReplyInBackend,
+  updateTicketStatusInBackend,
+  fetchMySupportTicketsFromBackend,
+  fetchAllSupportTicketsForAdminFromBackend,
+  fetchSafetyReportsForAdminFromBackend,
+  resolveSafetyReportInBackend,
   submitSafetyReportToBackend,
   createSupportTicketInSupabase,
   createSafetyReportInSupabase,
@@ -34,6 +41,7 @@ import {
   fetchSafetyReportsForAdminFromSupabase,
   resolveSafetyReportInSupabase,
 } from '../services/supportService';
+import { uploadSupportAttachment } from '../services/storageService';
 import {
   supabase,
   isLiveBackendConfigured,
@@ -41,9 +49,11 @@ import {
 import {
   fetchPropertiesFromBackend,
   fetchMyPropertiesFromBackend,
+  fetchAllPropertiesForAdminFromBackend,
   fetchFlatmatesFromBackend,
   createPropertyInBackend,
   updatePropertyInBackend,
+  moderatePropertyInBackend,
   sendInquiryToBackend,
   fetchPropertiesFromSupabase,
   fetchAllPropertiesForAdminFromSupabase,
@@ -162,7 +172,7 @@ interface AppContextType {
   updateTicketStatus: (ticketId: string, newStatus: TicketStatus, adminNotes?: string) => Promise<boolean>;
   updateTicketPriority: (ticketId: string, newPriority: TicketPriority) => Promise<boolean>;
   assignTicket: (ticketId: string, adminId: string, adminName: string) => Promise<boolean>;
-  updatePropertyStatus: (id: string, status: ListingStatus) => void;
+  updatePropertyStatus: (id: string, status: ListingStatus, options?: { skipBackendSync?: boolean }) => void;
   addProperty: (
     property: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>,
     options?: { asDraft?: boolean }
@@ -337,18 +347,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     };
 
-    // 1. Authoritative NestJS REST endpoint
+    // 1. Authoritative NestJS REST endpoint (including media attachment upload when signed in)
     if (!currentUser?.isDemo) {
       try {
+        let uploadedAttachmentUrls: string[] = [];
+        if (ticketData.attachments && ticketData.attachments.length > 0 && currentUser) {
+          for (const attachment of ticketData.attachments) {
+            if (attachment.url?.startsWith('data:')) {
+              const resp = await fetch(attachment.url);
+              const blob = await resp.blob();
+              const uploaded = await uploadSupportAttachment(
+                blob,
+                currentUser.id,
+                attachment.name,
+                attachment.type,
+              );
+              if (!uploaded.success) {
+                throw new Error(uploaded.error || `Failed to upload ${attachment.name}`);
+              }
+              if (uploaded.publicUrl) {
+                uploadedAttachmentUrls.push(uploaded.publicUrl);
+              } else if (uploaded.path) {
+                uploadedAttachmentUrls.push(`https://assets.aashvo.in/${uploaded.path}`);
+              }
+            } else if (attachment.url?.startsWith('http')) {
+              uploadedAttachmentUrls.push(attachment.url);
+            }
+          }
+        }
+
         const isGuest = !currentUser;
         const backendResult = isGuest
           ? await createGuestSupportTicketInBackend({
-              guestEmail: ticketData.userEmail,
-              guestName: ticketData.userName,
-              guestPhone: ticketData.userPhone,
+              userEmail: ticketData.userEmail,
+              userName: ticketData.userName,
+              userPhone: ticketData.userPhone,
               category: ticketData.category,
               subject: ticketData.subject,
               description: ticketData.description,
+              referenceListingId: ticketData.referenceListingId,
+              attachments: uploadedAttachmentUrls,
             })
           : await createSupportTicketInBackend({
               category: ticketData.category,
@@ -357,6 +395,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               priority,
               referenceListingId: ticketData.referenceListingId,
               referenceUserId: ticketData.referenceUserId,
+              attachments: uploadedAttachmentUrls,
             });
 
         if (backendResult.success && backendResult.ticket) {
@@ -369,12 +408,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           showToast(`Support ticket ${backendResult.ticket.ticketNumber} created! Our team will respond shortly.`);
           return backendResult.ticket;
         }
-      } catch {
-        // continue to Supabase fallback
+
+        if (import.meta.env.PROD || apiClient.getAccessToken()) {
+          throw new Error(backendResult.error || 'Support ticket could not be persisted.');
+        }
+      } catch (err) {
+        if (import.meta.env.PROD || apiClient.getAccessToken()) {
+          throw err instanceof Error ? err : new Error('Support ticket could not be persisted.');
+        }
       }
     }
 
-    if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
       const result = await createSupportTicketInSupabase({ ...ticketData, priority }, initialMessage);
       if (!result.success || !result.ticket) {
         throw new Error(result.error || 'Support ticket could not be persisted.');
@@ -387,6 +432,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       showToast(`Support ticket ${result.ticket.ticketNumber} created! Our team will respond shortly.`);
       return result.ticket;
+    }
+
+    if (import.meta.env.PROD) {
+      throw new Error('Live backend is unavailable. Cannot submit support ticket in production.');
     }
 
     setSupportTickets(prev => [newTicket, ...prev]);
@@ -413,7 +462,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const senderId = currentUser?.isDemo ? undefined : currentUser?.id;
     const targetTicket = supportTickets.find(t => t.id === ticketId);
 
-    if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
+    // 1. Authoritative NestJS REST endpoint (authenticated reply or verified guest reply)
+    if (!currentUser?.isDemo && (apiClient.getAccessToken() || (guestContext?.ticketNumber && guestContext?.userEmail))) {
+      const isGuestReply = !apiClient.getAccessToken() && Boolean(guestContext?.ticketNumber && guestContext?.userEmail);
+      const backendRes = isGuestReply
+        ? await addGuestTicketReplyInBackend({
+            ticketNumber: guestContext!.ticketNumber!,
+            userEmail: guestContext!.userEmail!,
+            senderName,
+            message,
+          })
+        : await addTicketMessageInBackend(ticketId, message);
+
+      if (backendRes.success && backendRes.message) {
+        setSupportTickets(prev =>
+          prev.map(ticket => {
+            if (ticket.id !== ticketId) return ticket;
+            const nextStatus = senderRole === 'user' && ticket.status === 'awaiting_user' ? 'in_review' : ticket.status;
+            return {
+              ...ticket,
+              status: nextStatus,
+              updatedAt: now,
+              messages: [...ticket.messages, backendRes.message!],
+            };
+          })
+        );
+        showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
+        return true;
+      }
+
+      if (apiClient.getAccessToken() || import.meta.env.PROD) {
+        showToast(`Failed to send reply: ${backendRes.error || 'Please try again.'}`);
+        return false;
+      }
+    }
+
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
       const res = await addTicketMessageInSupabase({
         ticketId,
         ticketNumber: guestContext?.ticketNumber || targetTicket?.ticketNumber,
@@ -449,6 +533,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
       return true;
+    }
+
+    if (import.meta.env.PROD) {
+      showToast('Live backend unavailable. Cannot post reply in production.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -526,7 +615,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const adminName = currentUser?.name || 'Aashvo Safety Admin';
     const adminId = currentUser?.id;
 
-    if (isLiveBackendConfigured && supabase) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, newStatus);
+      if (!backendRes.success) {
+        showToast(`Ticket status update failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase) {
       if (!adminId) {
         showToast('Authentication required to update ticket status.');
         return false;
@@ -543,6 +638,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Ticket status update failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update ticket status.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -593,7 +691,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!ticket) return false;
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, undefined, undefined, newPriority);
+      if (!backendRes.success) {
+        showToast(`Priority update failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await updateTicketPriorityInSupabase({
         ticketId,
         oldPriority: ticket.priority,
@@ -605,6 +709,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Priority update failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update ticket priority.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -643,7 +750,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!ticket) return false;
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, undefined, adminId);
+      if (!backendRes.success) {
+        showToast(`Ticket assignment failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await assignTicketInSupabase({
         ticketId,
         oldAssigneeName: ticket.assignedName,
@@ -656,6 +769,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Ticket assignment failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to assign support ticket.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -789,7 +905,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await resolveSafetyReportInBackend({
+        reportId,
+        status: action,
+        adminNotes,
+      });
+      if (!backendRes.success) {
+        showToast(`Failed to update report: ${backendRes.error || 'Server rejected update'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await resolveSafetyReportInSupabase({
         reportId,
         status: action,
@@ -800,6 +926,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Failed to update report: ${res.error || 'Server rejected update'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update safety report.');
+      return false;
     }
 
     setSafetyReports(prev =>
@@ -971,34 +1100,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
-  // Hydrate user support tickets, or full admin moderation queues when verified staff signs in
+  // Hydrate user support tickets, or full admin moderation queues via authoritative NestJS backend
   useEffect(() => {
-    if (!isLiveBackendConfigured || !supabase || !currentUser || currentUser.isDemo) return;
+    if (!currentUser || currentUser.isDemo) return;
 
-    if (isTrustedAdminSession(currentUser)) {
-      Promise.all([
-        fetchAllSupportTicketsForAdminFromSupabase(),
-        fetchSafetyReportsForAdminFromSupabase(),
-        fetchAllPropertiesForAdminFromSupabase(),
-      ])
-        .then(([ticketsRes, reportsRes, adminPropsRes]) => {
-          if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
-          if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
-          if (adminPropsRes.success) setProperties(adminPropsRes.properties || []);
+    if (apiClient.getAccessToken()) {
+      if (isTrustedAdminSession(currentUser)) {
+        Promise.all([
+          fetchAllSupportTicketsForAdminFromBackend(),
+          fetchSafetyReportsForAdminFromBackend(),
+          fetchAllPropertiesForAdminFromBackend(),
+        ])
+          .then(([ticketsRes, reportsRes, adminPropsRes]) => {
+            if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
+            if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
+            if (adminPropsRes.success && adminPropsRes.properties) {
+              setProperties(adminPropsRes.properties);
+            }
+          })
+          .catch((err) => {
+            console.warn('[API Admin Hydration Notice]', err);
+          });
+        return;
+      }
+
+      fetchMySupportTicketsFromBackend()
+        .then((res) => {
+          if (res.success) setSupportTickets(res.tickets || []);
         })
-        .catch(err => {
-          console.warn('[Supabase Admin Hydration Notice]', err);
+        .catch((err) => {
+          console.warn('[API Support Hydration Notice]', err);
         });
       return;
     }
 
-    fetchSupportTicketsFromSupabase(currentUser.email, currentUser.id)
-      .then(res => {
-        if (res.success) setSupportTickets(res.tickets || []);
-      })
-      .catch(err => {
-        console.warn('[Supabase Support Hydration Notice]', err);
-      });
+    if (!import.meta.env.PROD && isLiveBackendConfigured && supabase) {
+      if (isTrustedAdminSession(currentUser)) {
+        Promise.all([
+          fetchAllSupportTicketsForAdminFromSupabase(),
+          fetchSafetyReportsForAdminFromSupabase(),
+          fetchAllPropertiesForAdminFromSupabase(),
+        ])
+          .then(([ticketsRes, reportsRes, adminPropsRes]) => {
+            if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
+            if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
+            if (adminPropsRes.success) setProperties(adminPropsRes.properties || []);
+          })
+          .catch(err => {
+            console.warn('[Supabase Admin Hydration Notice]', err);
+          });
+        return;
+      }
+
+      fetchSupportTicketsFromSupabase(currentUser.email, currentUser.id)
+        .then(res => {
+          if (res.success) setSupportTickets(res.tickets || []);
+        })
+        .catch(err => {
+          console.warn('[Supabase Support Hydration Notice]', err);
+        });
+    }
   }, [currentUser]);
 
   // Check for URL OAuth callbacks/errors and password recovery hashes on mount
@@ -1103,7 +1264,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Report marked as resolved by safety team.');
   };
 
-  const updatePropertyStatus = (id: string, status: ListingStatus) => {
+  const updatePropertyStatus = (
+    id: string,
+    status: ListingStatus,
+    options?: { skipBackendSync?: boolean },
+  ) => {
     const authCheck = canPerformAdminAction(currentUser, 'update_property_status');
     if (!authCheck.allowed) {
       showToast(`Unauthorized: ${authCheck.reason}`);
@@ -1117,17 +1282,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map(p => (p.id === id ? { ...p, status, lastVerifiedDate: new Date().toISOString() } : p))
     );
 
-    // First update local state optimistically
-    setProperties(prev =>
-      prev.map(p => (p.id === id ? { ...p, status, lastVerifiedDate: new Date().toISOString() } : p))
-    );
+    if (options?.skipBackendSync) {
+      return;
+    }
 
-    updatePropertyInBackend(id, { status })
+    const syncPromise =
+      status === 'active' || status === 'paused' || status === 'rejected'
+        ? moderatePropertyInBackend(id, status)
+        : updatePropertyInBackend(id, { status });
+
+    syncPromise
       .then(res => {
         if (res.success) {
           showToast(`Listing status updated to ${status.toUpperCase()}`);
         } else {
-          // Revert optimistic update on failure
           if (previousStatus) {
             setProperties(prev =>
               prev.map(p => (p.id === id ? { ...p, status: previousStatus } : p))

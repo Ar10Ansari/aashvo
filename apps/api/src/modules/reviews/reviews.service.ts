@@ -201,6 +201,40 @@ export class ReviewsService {
     }
   }
 
+  async getAgreementReviews(
+    agreementId: string,
+    callerUserId: string,
+    callerRole: UserRole,
+  ): Promise<TenancyReviewResponseDto[]> {
+    const agreement = await this.prisma.tenancyAgreement.findUnique({
+      where: { id: agreementId },
+      select: { id: true, landlordId: true, tenantId: true },
+    });
+    if (!agreement) {
+      throw new NotFoundException({
+        code: ERROR_CODES.AGREEMENT_NOT_FOUND,
+        message: `Tenancy agreement ${agreementId} not found`,
+      });
+    }
+    const isParty = agreement.landlordId === callerUserId || agreement.tenantId === callerUserId;
+    if (!isParty && callerRole !== 'admin') {
+      throw new ForbiddenException({
+        code: ERROR_CODES.UNAUTHORIZED_AGREEMENT_ACCESS,
+        message: 'Only participants or admins may view reviews for this agreement',
+      });
+    }
+
+    const reviews = await this.prisma.tenancyReview.findMany({
+      where: { agreementId },
+      include: {
+        reviewer: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return reviews.map((r) => this.mapReviewToDto(r));
+  }
+
   async getPropertyReviews(propertyId: string): Promise<TenancyReviewResponseDto[]> {
     const reviews = await this.prisma.tenancyReview.findMany({
       where: {

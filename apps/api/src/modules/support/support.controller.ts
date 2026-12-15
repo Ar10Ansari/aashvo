@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import {
@@ -27,8 +28,11 @@ import {
   CreateSupportTicketDto,
   CreateTicketMessageDto,
   GuestSupportTicketDto,
+  GuestTicketReplyDto,
+  SafetyReportResponseDto,
   SupportTicketResponseDto,
   TicketMessageResponseDto,
+  UpdateSafetyReportStatusDto,
   UpdateTicketStatusDto,
 } from './dto/support.dto';
 import { SupportService } from './support.service';
@@ -92,6 +96,42 @@ export class SupportController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<SupportTicketResponseDto[]> {
     return this.supportService.getMyTickets(user.id);
+  }
+
+  @Get('admin')
+  @Roles('admin')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'List all support tickets and messages for moderation dashboard (Admin only)' })
+  @ApiResponse({ status: 200, type: [SupportTicketResponseDto] })
+  async getAllTicketsForAdmin(): Promise<SupportTicketResponseDto[]> {
+    return this.supportService.getAllTicketsForAdmin();
+  }
+
+  @Public()
+  @Get('guest-lookup')
+  @Throttle({ default: { limit: 15, ttl: 900000 } })
+  @ApiOperation({ summary: 'Look up a guest support ticket using ticketNumber and user email' })
+  @ApiResponse({ status: 200, type: SupportTicketResponseDto })
+  async lookupGuestTicket(
+    @Query('ticketNumber') ticketNumber: string,
+    @Query('email') email: string,
+  ): Promise<SupportTicketResponseDto> {
+    return this.supportService.lookupGuestTicket(ticketNumber, email);
+  }
+
+  @Public()
+  @Post('guest-reply')
+  @Throttle({ default: { limit: 10, ttl: 900000 } })
+  @ApiOperation({ summary: 'Submit a guest follow-up reply verified by ticketNumber and email' })
+  @ApiResponse({ status: 201, type: TicketMessageResponseDto })
+  async addGuestTicketReply(
+    @Body() dto: GuestTicketReplyDto,
+    @Req() req: RequestWithId,
+  ): Promise<TicketMessageResponseDto> {
+    return this.supportService.addGuestTicketReply(dto, {
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
   }
 
   @Get(':id')
@@ -162,6 +202,33 @@ export class SafetyReportsController {
     @Req() req: RequestWithId,
   ): Promise<{ success: boolean; id: string; message: string }> {
     return this.supportService.submitSafetyReport(user?.id || null, dto, {
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+  }
+
+  @Get()
+  @Roles('admin')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'List all safety reports for staff moderation (Admin only)' })
+  @ApiResponse({ status: 200, type: [SafetyReportResponseDto] })
+  async getAllReports(): Promise<SafetyReportResponseDto[]> {
+    return this.supportService.getAllSafetyReportsForAdmin();
+  }
+
+  @Patch(':id/status')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'Resolve or dismiss a safety report (Admin only)' })
+  @ApiResponse({ status: 200, type: SafetyReportResponseDto })
+  async resolveReport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateSafetyReportStatusDto,
+    @Req() req: RequestWithId,
+  ): Promise<SafetyReportResponseDto> {
+    return this.supportService.resolveSafetyReport(id, user.id, user.role, dto, {
       ipAddress: req.ip,
       requestId: req.requestId,
     });

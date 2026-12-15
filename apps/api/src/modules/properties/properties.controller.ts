@@ -62,6 +62,15 @@ export class PropertiesController {
     return this.propertiesService.getMyProperties(user.id);
   }
 
+  @Get('admin')
+  @Roles('admin')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'List all property listings across moderation statuses (Admin only)' })
+  @ApiResponse({ status: 200, type: [PropertyDetailDto] })
+  async getAllPropertiesForAdmin(): Promise<PropertyDetailDto[]> {
+    return this.propertiesService.getAllPropertiesForAdmin();
+  }
+
   @Get(':id')
   @Public()
   @ApiOperation({ summary: 'Get full property listing details by ID' })

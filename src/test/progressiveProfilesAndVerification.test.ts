@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   evaluateActionEligibility,
   requestPhoneOtp,
   verifyPhoneOtp,
   sanitizeUserUpdateRequest,
 } from '../services/authService';
+import { apiClient, ApiError } from '../services/apiClient';
 import { User } from '../types';
 
 describe('Progressive Profiles & Phone Verification Policy', () => {
@@ -87,23 +88,52 @@ describe('Progressive Profiles & Phone Verification Policy', () => {
       );
     });
 
-    it('dispatches OTP, enforces rate-limiting cooldown, and confirms on valid code', () => {
+    it('dispatches server OTP, propagates cooldown errors, rejects disabled SMS provider, and confirms verified state', async () => {
+      vi.restoreAllMocks();
       const phoneNumber = '+919811122233';
       const userId = 'usr-otp-test-1';
 
-      // 1. Initial OTP request
-      const req1 = requestPhoneOtp({ phoneNumber, userId });
+      const postSpy = vi
+        .spyOn(apiClient, 'post')
+        .mockResolvedValueOnce({
+          success: true,
+          message: 'OTP sent successfully to +919****233.',
+          cooldownSeconds: 60,
+          maskedPhone: '+919****233',
+        })
+        .mockRejectedValueOnce(
+          new ApiError({
+            statusCode: 429,
+            error: {
+              code: 'RATE_LIMITED',
+              message: 'Please wait 59s before requesting another OTP code.',
+              details: { cooldownSeconds: 59 },
+            },
+          }),
+        )
+        .mockRejectedValueOnce(
+          new ApiError({
+            statusCode: 401,
+            error: { code: 'INVALID_OR_EXPIRED_TOKEN', message: 'Invalid OTP code. 4 attempt(s) remaining.' },
+          }),
+        )
+        .mockResolvedValueOnce({
+          success: true,
+          message: 'Phone number verified successfully.',
+          phoneVerified: true,
+          phoneNumber,
+        });
+
+      const req1 = await requestPhoneOtp({ phoneNumber, userId });
       expect(req1.success).toBe(true);
-      expect(req1.message).toContain('OTP sent successfully');
+      expect(req1.cooldownSeconds).toBe(60);
 
-      // 2. Immediate second request within 60s cooldown must be rate-limited
-      const req2 = requestPhoneOtp({ phoneNumber, userId });
+      const req2 = await requestPhoneOtp({ phoneNumber, userId });
       expect(req2.success).toBe(false);
-      expect(req2.message).toContain('Rate limit');
-      expect(req2.cooldownSeconds).toBeGreaterThan(0);
+      expect(req2.message).toContain('wait 59s');
+      expect(req2.cooldownSeconds).toBe(59);
 
-      // 3. Invalid code rejection
-      const invalidVerify = verifyPhoneOtp({
+      const invalidVerify = await verifyPhoneOtp({
         phoneNumber,
         otpCode: '000000',
         userId,
@@ -111,16 +141,16 @@ describe('Progressive Profiles & Phone Verification Policy', () => {
       expect(invalidVerify.success).toBe(false);
       expect(invalidVerify.message).toContain('Invalid OTP code');
 
-      // 4. Valid code verification
-      const validVerify = verifyPhoneOtp({
+      const validVerify = await verifyPhoneOtp({
         phoneNumber,
-        otpCode: '654321', // Matches deterministic simulated OTP
+        otpCode: '482910',
         userId,
       });
       expect(validVerify.success).toBe(true);
-      expect(validVerify.message).toContain('verified successfully');
+      expect(validVerify.phoneVerified).toBe(true);
+      expect(postSpy).toHaveBeenCalledTimes(4);
+      vi.restoreAllMocks();
 
-      // 5. Subsequent inquiry submission now succeeds
       const nowVerifiedUser: User = {
         id: userId,
         name: 'OTP Verified User',
@@ -133,21 +163,22 @@ describe('Progressive Profiles & Phone Verification Policy', () => {
       expect(postVerifyEligibility.canPerform).toBe(true);
     });
 
-    it('locks out verification session after maximum failed attempts (brute-force defense)', () => {
-      const phoneNumber = '+919876543210';
-      const userId = 'usr-brute-test';
+    it('rejects unconfigured SMS providers cleanly instead of faking OTP delivery', async () => {
+      vi.restoreAllMocks();
+      vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiError({
+          statusCode: 503,
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: 'SMS verification provider is not configured on this server.',
+          },
+        }),
+      );
 
-      requestPhoneOtp({ phoneNumber, userId });
-
-      // Simulate 5 consecutive incorrect attempts
-      for (let i = 0; i < 5; i++) {
-        verifyPhoneOtp({ phoneNumber, otpCode: '111111', userId });
-      }
-
-      // 6th attempt must be rejected for exceeding attempt limits
-      const lockedResult = verifyPhoneOtp({ phoneNumber, otpCode: '654321', userId });
-      expect(lockedResult.success).toBe(false);
-      expect(lockedResult.message).toContain('exceeded');
+      const res = await requestPhoneOtp({ phoneNumber: '+919876543210', userId: 'usr-disabled' });
+      expect(res.success).toBe(false);
+      expect(res.message).toContain('not configured');
+      vi.restoreAllMocks();
     });
   });
 

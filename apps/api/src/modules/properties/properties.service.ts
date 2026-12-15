@@ -675,6 +675,27 @@ export class PropertiesService {
     return items.map((item) => this.toListItem(item));
   }
 
+  async getAllPropertiesForAdmin(): Promise<PropertyDetailDto[]> {
+    const items = await this.prisma.property.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        photos: { orderBy: { sortOrder: 'asc' } },
+        owner: {
+          select: {
+            id: true,
+            fullName: true,
+            role: true,
+            avatarUrl: true,
+            idVerified: true,
+            phoneVerified: true,
+          },
+        },
+      },
+    });
+    return items.map((item) => this.toDetail(item as PropertyWithPhotosAndOwner, true));
+  }
+
   async moderateProperty(
     propertyId: string,
     adminId: string,

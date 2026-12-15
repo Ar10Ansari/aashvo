@@ -522,4 +522,60 @@ export class AgreementsService {
 
     return payments.map((p) => this.mapPaymentToDto(p));
   }
+
+  async confirmPayment(
+    agreementId: string,
+    paymentId: string,
+    callerUserId: string,
+    callerRole: UserRole,
+    meta?: CallMeta,
+  ): Promise<RentPaymentRecordResponseDto> {
+    const payment = await this.prisma.rentPaymentRecord.findUnique({
+      where: { id: paymentId },
+    });
+
+    if (!payment || payment.agreementId !== agreementId) {
+      throw new NotFoundException({
+        code: ERROR_CODES.NOT_FOUND,
+        message: 'Rent payment record not found for this agreement',
+      });
+    }
+
+    if (callerRole !== 'admin' && payment.recipientId !== callerUserId) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.UNAUTHORIZED_AGREEMENT_ACCESS,
+        message: 'Only the recipient landlord or an administrator may confirm payment receipt',
+      });
+    }
+
+    if (payment.verificationStatus === 'confirmed_by_landlord') {
+      return this.mapPaymentToDto(payment);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const next = await tx.rentPaymentRecord.update({
+        where: { id: paymentId },
+        data: { verificationStatus: 'confirmed_by_landlord' },
+      });
+
+      await this.audit.record(
+        {
+          eventType: 'rent_payment.confirmed',
+          entityType: 'rent_payment_record',
+          entityId: paymentId,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { agreementId, previousStatus: payment.verificationStatus },
+        },
+        tx,
+      );
+
+      return next;
+    });
+
+    return this.mapPaymentToDto(updated);
+  }
 }

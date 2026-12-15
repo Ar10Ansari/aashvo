@@ -1,5 +1,6 @@
 import {
   ERROR_CODES,
+  type SafetyReportStatus,
   type TicketPriority,
   type TicketSenderRole,
   type TicketStatus,
@@ -13,7 +14,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type SafetyReport } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
 import type {
@@ -21,8 +22,11 @@ import type {
   CreateSupportTicketDto,
   CreateTicketMessageDto,
   GuestSupportTicketDto,
+  GuestTicketReplyDto,
+  SafetyReportResponseDto,
   SupportTicketResponseDto,
   TicketMessageResponseDto,
+  UpdateSafetyReportStatusDto,
   UpdateTicketStatusDto,
 } from './dto/support.dto';
 
@@ -322,11 +326,129 @@ export class SupportService {
   async getMyTickets(callerUserId: string): Promise<SupportTicketResponseDto[]> {
     const tickets = await this.prisma.supportTicket.findMany({
       where: { userId: callerUserId },
+      include: {
+        messages: {
+          where: { isInternal: false },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
 
     return tickets.map((t) => this.mapTicketToDto(t));
+  }
+
+  async getAllTicketsForAdmin(): Promise<SupportTicketResponseDto[]> {
+    const tickets = await this.prisma.supportTicket.findMany({
+      include: {
+        messages: {
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    return tickets.map((t) => this.mapTicketToDto(t));
+  }
+
+  async lookupGuestTicket(
+    rawTicketNumber: string,
+    rawEmail: string,
+  ): Promise<SupportTicketResponseDto> {
+    const ticketNumber = (rawTicketNumber || '').trim().toUpperCase();
+    const userEmail = (rawEmail || '').trim().toLowerCase();
+    if (!ticketNumber || !userEmail) {
+      throw new BadRequestException({
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: 'Both ticketNumber and email are required to look up a guest ticket.',
+      });
+    }
+
+    const ticket = await this.prisma.supportTicket.findFirst({
+      where: { ticketNumber, userEmail },
+      include: {
+        messages: {
+          where: { isInternal: false },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+
+    if (!ticket) {
+      throw new NotFoundException({
+        code: ERROR_CODES.TICKET_NOT_FOUND,
+        message: 'No matching support ticket found for that reference and email.',
+      });
+    }
+
+    return this.mapTicketToDto(ticket);
+  }
+
+  async addGuestTicketReply(
+    dto: GuestTicketReplyDto,
+    meta?: CallMeta,
+  ): Promise<TicketMessageResponseDto> {
+    const ticketNumber = dto.ticketNumber.trim().toUpperCase();
+    const userEmail = dto.userEmail.trim().toLowerCase();
+
+    const ticket = await this.prisma.supportTicket.findFirst({
+      where: { ticketNumber, userEmail },
+    });
+
+    if (!ticket) {
+      throw new NotFoundException({
+        code: ERROR_CODES.TICKET_NOT_FOUND,
+        message: 'No matching support ticket found for that reference and email.',
+      });
+    }
+
+    if (ticket.status === 'closed') {
+      throw new BadRequestException({
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Closed support tickets cannot receive further replies.',
+      });
+    }
+
+    const senderName = dto.senderName?.trim() || ticket.userName;
+    const msg = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.ticketMessage.create({
+        data: {
+          ticketId: ticket.id,
+          senderId: ticket.userId,
+          senderName,
+          senderRole: 'user',
+          message: dto.message.trim(),
+          attachments: [],
+        },
+      });
+
+      if (ticket.status === 'awaiting_user') {
+        await tx.supportTicket.update({
+          where: { id: ticket.id },
+          data: { status: 'in_review' },
+        });
+      }
+
+      await this.audit.record(
+        {
+          eventType: 'ticket.guest_reply_added',
+          entityType: 'ticket_message',
+          entityId: created.id,
+          actorRole: 'user',
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { ticketId: ticket.id, ticketNumber },
+        },
+        tx,
+      );
+
+      return created;
+    });
+
+    return this.mapMessageToDto(msg);
   }
 
   async getTicketById(
@@ -479,15 +601,18 @@ export class SupportService {
       }
     }
 
-    const isResolved = dto.status === 'resolved' || dto.status === 'closed';
+    const nextStatus = dto.status ?? (ticket.status as TicketStatus);
+    const nextPriority = dto.priority ?? (ticket.priority as TicketPriority);
+    const isResolved = nextStatus === 'resolved' || nextStatus === 'closed';
     const updated = await this.prisma.$transaction(async (tx) => {
       const nextTicket = await tx.supportTicket.update({
         where: { id },
         data: {
-          status: dto.status,
+          status: nextStatus,
+          priority: nextPriority,
           assignedTo: dto.assignedTo ?? ticket.assignedTo,
-          resolvedAt: isResolved ? new Date() : ticket.resolvedAt,
-          resolvedBy: isResolved ? callerUserId : ticket.resolvedBy,
+          resolvedAt: isResolved ? (ticket.resolvedAt ?? new Date()) : ticket.resolvedAt,
+          resolvedBy: isResolved ? (ticket.resolvedBy ?? callerUserId) : ticket.resolvedBy,
         },
         include: {
           messages: { orderBy: { createdAt: 'asc' } },
@@ -504,7 +629,12 @@ export class SupportService {
           outcome: 'success',
           ipAddress: meta?.ipAddress,
           requestId: meta?.requestId,
-          metadata: { beforeStatus: ticket.status, afterStatus: nextTicket.status },
+          metadata: {
+            beforeStatus: ticket.status,
+            afterStatus: nextTicket.status,
+            beforePriority: ticket.priority,
+            afterPriority: nextTicket.priority,
+          },
         },
         tx,
       );
@@ -603,5 +733,93 @@ export class SupportService {
       id: report.id,
       message: 'Safety report received and queued for investigation.',
     };
+  }
+
+  private mapSafetyReportToDto(report: SafetyReport): SafetyReportResponseDto {
+    const targetId =
+      report.reportedPropertyId ?? report.reportedFlatmateId ?? report.reportedUserId ?? null;
+    return {
+      id: report.id,
+      reporterId: report.reporterId,
+      reporterEmail: report.reporterEmail,
+      targetType: report.targetType,
+      targetId,
+      targetTitle: report.targetTitle,
+      reasonCode: report.reasonCode,
+      details: report.details,
+      evidenceUrl: report.evidenceUrl,
+      status: report.status,
+      priority: report.priority,
+      adminNotes: report.adminNotes,
+      createdAt: report.createdAt.toISOString(),
+      reviewedAt: report.reviewedAt ? report.reviewedAt.toISOString() : null,
+      reviewedBy: report.reviewedBy,
+    };
+  }
+
+  async getAllSafetyReportsForAdmin(): Promise<SafetyReportResponseDto[]> {
+    const reports = await this.prisma.safetyReport.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    return reports.map((r) => this.mapSafetyReportToDto(r));
+  }
+
+  async resolveSafetyReport(
+    id: string,
+    callerUserId: string,
+    callerRole: UserRole,
+    dto: UpdateSafetyReportStatusDto,
+    meta?: CallMeta,
+  ): Promise<SafetyReportResponseDto> {
+    if (callerRole !== 'admin') {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Only administrators may update safety report resolution status',
+      });
+    }
+
+    const existing = await this.prisma.safetyReport.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException({
+        code: ERROR_CODES.NOT_FOUND,
+        message: `Safety report ${id} not found`,
+      });
+    }
+
+    const isDone = dto.status === 'resolved' || dto.status === 'dismissed';
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const next = await tx.safetyReport.update({
+        where: { id },
+        data: {
+          status: dto.status as SafetyReportStatus,
+          adminNotes: dto.adminNotes?.trim() ?? existing.adminNotes,
+          reviewedBy: callerUserId,
+          reviewedAt: isDone ? new Date() : existing.reviewedAt,
+        },
+      });
+
+      await this.audit.record(
+        {
+          eventType: 'safety_report.status_updated',
+          entityType: 'safety_report',
+          entityId: id,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            beforeStatus: existing.status,
+            afterStatus: next.status,
+          },
+        },
+        tx,
+      );
+
+      return next;
+    });
+
+    return this.mapSafetyReportToDto(updated);
   }
 }
