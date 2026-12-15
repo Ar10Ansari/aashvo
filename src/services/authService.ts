@@ -940,30 +940,45 @@ export async function signInWithGoogleBackend(idToken: string): Promise<{
 
 export async function signUpWithBackend(
   params: EmailSignUpParams,
-  accountType: 'renter' | 'owner' = 'renter'
+  accountType: 'renter' | 'owner' = 'renter',
+  turnstileToken?: string | null,
 ): Promise<{
   success: boolean;
   user?: User;
   error?: string;
 }> {
   try {
-    const data = await apiClient.post<{
-      accessToken: string;
-      expiresIn: number;
-      user: {
-        id: string;
-        email: string;
-        role: string;
-        accountStatus: string;
-        emailVerified: boolean;
-        phoneVerified: boolean;
-      };
-    }>('/auth/register', {
+    const reqPayload = {
       email: params.email.trim().toLowerCase(),
       password: params.password,
       fullName: params.fullName.trim(),
       accountType,
-    });
+    };
+    const data = turnstileToken
+      ? await apiClient.post<{
+          accessToken: string;
+          expiresIn: number;
+          user: {
+            id: string;
+            email: string;
+            role: string;
+            accountStatus: string;
+            emailVerified: boolean;
+            phoneVerified: boolean;
+          };
+        }>('/auth/register', reqPayload, { headers: { 'x-cf-turnstile-response': turnstileToken } })
+      : await apiClient.post<{
+          accessToken: string;
+          expiresIn: number;
+          user: {
+            id: string;
+            email: string;
+            role: string;
+            accountStatus: string;
+            emailVerified: boolean;
+            phoneVerified: boolean;
+          };
+        }>('/auth/register', reqPayload);
 
     apiClient.setAccessToken(data.accessToken, (data as { refreshToken?: string }).refreshToken);
 
@@ -1007,9 +1022,19 @@ export async function signOutAllWithBackend(): Promise<{ success: boolean; error
   return { success: true };
 }
 
-export async function forgotPasswordWithBackend(email: string): Promise<{ success: boolean; error?: string }> {
+export async function forgotPasswordWithBackend(
+  email: string,
+  turnstileToken?: string | null,
+): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiClient.post('/auth/forgot-password', { email: email.trim().toLowerCase() });
+    const payload = { email: email.trim().toLowerCase() };
+    if (turnstileToken) {
+      await apiClient.post('/auth/forgot-password', payload, {
+        headers: { 'x-cf-turnstile-response': turnstileToken },
+      });
+    } else {
+      await apiClient.post('/auth/forgot-password', payload);
+    }
     return { success: true };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to request password reset';

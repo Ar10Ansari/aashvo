@@ -1281,6 +1281,70 @@ model AiTelemetryLog {
   @@map("ai_telemetry_logs")
 }
 
+model AiRateLimitEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  bucketKey String   @map("bucket_key") @db.VarChar(160)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([bucketKey, createdAt(sort: Desc)], map: "idx_ai_rate_limit_bucket_created")
+  @@map("ai_rate_limit_events")
+}
+
+model AiGraphCheckpoint {
+  id                 String   @id @default(uuid()) @db.Uuid
+  threadId           String   @map("thread_id") @db.VarChar(160)
+  checkpointNs       String   @default("") @map("checkpoint_ns") @db.VarChar(120)
+  checkpointId       String   @map("checkpoint_id") @db.VarChar(120)
+  parentCheckpointId String?  @map("parent_checkpoint_id") @db.VarChar(120)
+  checkpointType     String   @map("checkpoint_type") @db.VarChar(64)
+  checkpointB64      String   @map("checkpoint_b64")
+  metadataType       String   @map("metadata_type") @db.VarChar(64)
+  metadataB64        String   @map("metadata_b64")
+  metadataJson       Json     @default("{}") @map("metadata_json")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([threadId, checkpointNs, checkpointId], map: "uq_ai_graph_checkpoint_key")
+  @@index([threadId, checkpointNs, createdAt(sort: Desc)], map: "idx_ai_graph_checkpoints_thread")
+  @@map("ai_graph_checkpoints")
+}
+
+model AiGraphWrite {
+  id           String   @id @default(uuid()) @db.Uuid
+  threadId     String   @map("thread_id") @db.VarChar(160)
+  checkpointNs String   @default("") @map("checkpoint_ns") @db.VarChar(120)
+  checkpointId String   @map("checkpoint_id") @db.VarChar(120)
+  taskId       String   @map("task_id") @db.VarChar(120)
+  writeIdx     Int      @map("write_idx")
+  channel      String   @db.VarChar(120)
+  valueType    String   @map("value_type") @db.VarChar(64)
+  valueB64     String   @map("value_b64")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([threadId, checkpointNs, checkpointId, taskId, writeIdx], map: "uq_ai_graph_writes_key")
+  @@map("ai_graph_writes")
+}
+
+model AiSyncJob {
+  id          String    @id @default(uuid()) @db.Uuid
+  jobType     String    @map("job_type") @db.VarChar(48)
+  entityType  String    @map("entity_type") @db.VarChar(48)
+  entityId    String?   @map("entity_id") @db.Uuid
+  dedupeKey   String    @unique @map("dedupe_key") @db.VarChar(160)
+  payload     Json      @default("{}")
+  status      String    @default("pending") @db.VarChar(32)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  nextRunAt   DateTime  @default(now()) @map("next_run_at") @db.Timestamptz(6)
+  lastError   String?   @map("last_error")
+  lockedAt    DateTime? @map("locked_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextRunAt], map: "idx_ai_sync_jobs_poll")
+  @@map("ai_sync_jobs")
+}
+
 
 
 

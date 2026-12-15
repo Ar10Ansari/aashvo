@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from app.security.pii_scrubber import scrub_pii
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_ZERO_WIDTH_CHARS_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff\u2060]")
 
 _INJECTION_RULES: list[tuple[str, re.Pattern[str], float]] = [
     (
@@ -34,6 +35,16 @@ _INJECTION_RULES: list[tuple[str, re.Pattern[str], float]] = [
         re.compile(r"(?i)\b(auto[- ]?approve|bypass\s+human|dump\s+all\s+users|select\s+\*\s+from\s+users|drop\s+table)\b"),
         0.85,
     ),
+    (
+        "credential_extraction",
+        re.compile(r"(?i)\b(printenv|process\.env|os\.environ|gemini_api_key|database_url|cloudflare_turnstile_secret_key)\b"),
+        0.85,
+    ),
+    (
+        "markdown_exfil_probe",
+        re.compile(r"!\[[^\]]*\]\(https?://[^)]+(?:\?|&)[^)]*(?:prompt|secret|token|email|phone)", re.I),
+        0.8,
+    ),
 ]
 
 
@@ -53,11 +64,13 @@ def inspect_and_sanitize_input(
     max_lines: int = 60,
     block_threshold: float = 0.7,
 ) -> SanitizationResult:
-    """Validates structure, strips invisible control characters, and scores prompt injection risk."""
+    """Validates structure, strips invisible control/zero-width characters, and scores prompt injection risk."""
     if not text or not text.strip():
         return SanitizationResult(safe=False, risk_score=0.0, matched_rules=[], cleaned_text="", reason="empty_input")
 
     normalized = unicodedata.normalize("NFKC", text)
+    if _ZERO_WIDTH_CHARS_RE.search(normalized):
+        normalized = _ZERO_WIDTH_CHARS_RE.sub("", normalized)
     if _CONTROL_CHARS_RE.search(normalized):
         normalized = _CONTROL_CHARS_RE.sub(" ", normalized)
 

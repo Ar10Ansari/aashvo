@@ -1214,6 +1214,7 @@ export async function createGuestSupportTicketInBackend(dto: {
   description: string;
   referenceListingId?: string;
   attachments?: string[];
+  turnstileToken?: string | null;
 }): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
   try {
     const payload = {
@@ -1226,7 +1227,11 @@ export async function createGuestSupportTicketInBackend(dto: {
       ...(dto.referenceListingId ? { referenceListingId: dto.referenceListingId } : {}),
       ...(dto.attachments && dto.attachments.length > 0 ? { attachments: dto.attachments } : {}),
     };
-    const res = await apiClient.post<any>('/support/tickets/guest', payload);
+    const res = dto.turnstileToken
+      ? await apiClient.post<any>('/support/tickets/guest', payload, {
+          headers: { 'x-cf-turnstile-response': dto.turnstileToken },
+        })
+      : await apiClient.post<any>('/support/tickets/guest', payload);
     return { success: true, ticket: mapBackendTicketToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to submit guest support ticket';

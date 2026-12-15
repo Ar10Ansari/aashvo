@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
+import logging
 import socket
 import time
-from collections import defaultdict, deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import Header, HTTPException, Request, status
 
 from app.core.config import Settings, get_settings
+
+logger = logging.getLogger("aashvo.ai.security")
 
 
 @dataclass(frozen=True)
@@ -95,16 +99,26 @@ def validate_safe_public_image_url(url: str, allowed_hosts: set[str] | None = No
 
 
 class SlidingWindowRateLimiter:
-    """Bounded per-actor in-memory rate limiter for AI endpoints."""
+    """Bounded per-actor rate limiter supporting distributed PostgreSQL windows + memory fallback."""
 
-    def __init__(self, limit_per_minute: int = 60) -> None:
+    def __init__(self, limit_per_minute: int = 60, *, max_keys: int = 10_000, distributed: bool = True) -> None:
         self.limit_per_minute = limit_per_minute
-        self._buckets: dict[str, deque[float]] = defaultdict(deque)
+        self.max_keys = max_keys
+        self.distributed = distributed
+        self._buckets: OrderedDict[str, deque[float]] = OrderedDict()
 
     def check(self, key: str) -> None:
         now = time.monotonic()
         cutoff = now - 60.0
-        q = self._buckets[key]
+        q = self._buckets.get(key)
+        if q is None:
+            if len(self._buckets) >= self.max_keys:
+                self._buckets.popitem(last=False)
+            q = deque()
+            self._buckets[key] = q
+        else:
+            self._buckets.move_to_end(key)
+
         while q and q[0] < cutoff:
             q.popleft()
         if len(q) >= self.limit_per_minute:
@@ -113,3 +127,50 @@ class SlidingWindowRateLimiter:
                 detail={"code": "AI_RATE_LIMITED", "message": "AI request quota exceeded; please retry shortly."},
             )
         q.append(now)
+
+    async def check_async(self, key: str, *, pool: Any = None) -> str:
+        """Uses PostgreSQL sliding window when active, failing open to bounded local bucket if unmigrated."""
+        if not self.distributed or pool is None:
+            self.check(key)
+            return "memory"
+
+        try:
+            async with pool.connection() as conn, conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    DELETE FROM ai_rate_limit_events
+                    WHERE bucket_key = %s AND created_at < NOW() - INTERVAL '60 seconds'
+                    """,
+                    (key[:160],),
+                )
+                await cur.execute(
+                    """
+                    SELECT COUNT(*)::int AS cnt
+                    FROM ai_rate_limit_events
+                    WHERE bucket_key = %s AND created_at >= NOW() - INTERVAL '60 seconds'
+                    """,
+                    (key[:160],),
+                )
+                row = await cur.fetchone() or {}
+                cnt = int(row.get("cnt", 0) or 0)
+                if cnt >= self.limit_per_minute:
+                    await conn.commit()
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail={"code": "AI_RATE_LIMITED", "message": "AI request quota exceeded; please retry shortly."},
+                    )
+                await cur.execute(
+                    "INSERT INTO ai_rate_limit_events (bucket_key) VALUES (%s)",
+                    (key[:160],),
+                )
+                await conn.commit()
+                return "postgres"
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning(
+                "ai_rate_limit_pg_fallback",
+                extra={"extra_fields": {"error": str(exc)[:140]}},
+            )
+            self.check(key)
+            return "memory_fallback"

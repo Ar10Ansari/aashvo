@@ -79,12 +79,36 @@ class GeminiGateway:
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or get_settings()
         self._client: genai.Client | None = None
+        self._direct_client: genai.Client | None = None
+        self._gateway_mode = "offline_fallback"
         if self._settings.has_live_gemini:
-            self._client = genai.Client(api_key=self._settings.GEMINI_API_KEY)
+            if self._settings.has_cloudflare_ai_gateway:
+                headers = (
+                    {"cf-aig-authorization": f"Bearer {self._settings.CLOUDFLARE_AI_GATEWAY_TOKEN}"}
+                    if self._settings.CLOUDFLARE_AI_GATEWAY_TOKEN
+                    else None
+                )
+                self._client = genai.Client(
+                    api_key=self._settings.GEMINI_API_KEY,
+                    http_options=types.HttpOptions(
+                        base_url=self._settings.CLOUDFLARE_AI_GATEWAY_BASE_URL,
+                        headers=headers,
+                    ),
+                )
+                self._gateway_mode = "cloudflare_ai_gateway"
+                if self._settings.AI_GATEWAY_DIRECT_FALLBACK:
+                    self._direct_client = genai.Client(api_key=self._settings.GEMINI_API_KEY)
+            else:
+                self._client = genai.Client(api_key=self._settings.GEMINI_API_KEY)
+                self._gateway_mode = "direct_gemini"
 
     @property
     def is_live(self) -> bool:
         return self._client is not None
+
+    @property
+    def gateway_mode(self) -> str:
+        return self._gateway_mode
 
     async def embed_texts(
         self,
@@ -117,9 +141,8 @@ class GeminiGateway:
                 estimated_cost_usd=0.0,
             )
 
-        def _sync_embed() -> list[list[float]]:
-            assert self._client is not None
-            response = self._client.models.embed_content(
+        def _sync_embed(active_client: genai.Client) -> list[list[float]]:
+            response = active_client.models.embed_content(
                 model=self._settings.GEMINI_EMBEDDING_MODEL,
                 contents=cast(Any, list(scrubbed)),
                 config=types.EmbedContentConfig(
@@ -130,10 +153,15 @@ class GeminiGateway:
             embeddings = getattr(response, "embeddings", None) or []
             return [l2_normalize(list(item.values)) for item in embeddings]
 
-        for attempt in range(2):
+        candidates: list[tuple[str, genai.Client]] = (
+            [(self._gateway_mode, self._client), ("direct_gemini_fallback", self._direct_client)]
+            if self._direct_client is not None
+            else [(self._gateway_mode, self._client), (self._gateway_mode, self._client)]
+        )
+        for attempt, (route_label, active_client) in enumerate(candidates):
             try:
                 vectors = await asyncio.wait_for(
-                    asyncio.to_thread(_sync_embed),
+                    asyncio.to_thread(_sync_embed, active_client),
                     timeout=self._settings.GEMINI_EMBED_TIMEOUT_SECONDS,
                 )
                 if len(vectors) == len(scrubbed):
@@ -150,7 +178,13 @@ class GeminiGateway:
             except Exception as exc:
                 logger.warning(
                     "gemini_embed_attempt_failed",
-                    extra={"extra_fields": {"attempt": attempt + 1, "error": str(exc)[:180]}},
+                    extra={
+                        "extra_fields": {
+                            "attempt": attempt + 1,
+                            "route": route_label,
+                            "error": scrub_pii(str(exc))[:180],
+                        }
+                    },
                 )
                 if attempt == 0:
                     await asyncio.sleep(0.35)
@@ -188,9 +222,8 @@ class GeminiGateway:
                 estimated_cost_usd=0.0,
             )
 
-        def _sync_generate() -> tuple[TModel | None, str, int, int]:
-            assert self._client is not None
-            response = self._client.models.generate_content(
+        def _sync_generate(active_client: genai.Client) -> tuple[TModel | None, str, int, int]:
+            response = active_client.models.generate_content(
                 model=selected_model,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(
@@ -210,10 +243,15 @@ class GeminiGateway:
                 return parsed_obj, text, in_tok, out_tok
             return response_schema.model_validate_json(text), text, in_tok, out_tok
 
-        for attempt in range(2):
+        candidates: list[tuple[str, genai.Client]] = (
+            [(self._gateway_mode, self._client), ("direct_gemini_fallback", self._direct_client)]
+            if self._direct_client is not None
+            else [(self._gateway_mode, self._client), (self._gateway_mode, self._client)]
+        )
+        for attempt, (route_label, active_client) in enumerate(candidates):
             try:
                 parsed, raw_text, in_tok, out_tok = await asyncio.wait_for(
-                    asyncio.to_thread(_sync_generate),
+                    asyncio.to_thread(_sync_generate, active_client),
                     timeout=self._settings.GEMINI_TIMEOUT_SECONDS,
                 )
                 return GenerationCallResult(
@@ -232,7 +270,14 @@ class GeminiGateway:
             except Exception as exc:
                 logger.warning(
                     "gemini_generate_attempt_failed",
-                    extra={"extra_fields": {"attempt": attempt + 1, "model": selected_model, "error": str(exc)[:180]}},
+                    extra={
+                        "extra_fields": {
+                            "attempt": attempt + 1,
+                            "route": route_label,
+                            "model": selected_model,
+                            "error": scrub_pii(str(exc))[:180],
+                        }
+                    },
                 )
                 if attempt == 0:
                     await asyncio.sleep(0.4)
@@ -284,7 +329,7 @@ class GeminiGateway:
         except Exception as exc:
             logger.warning(
                 "vision_image_fetch_blocked_or_failed",
-                extra={"extra_fields": {"error": str(exc)[:160]}},
+                extra={"extra_fields": {"error": scrub_pii(str(exc))[:160]}},
             )
             return GenerationCallResult(
                 parsed=None,
@@ -296,9 +341,8 @@ class GeminiGateway:
                 estimated_cost_usd=0.0,
             )
 
-        def _sync_vision() -> tuple[TModel | None, str, int, int]:
-            assert self._client is not None
-            response = self._client.models.generate_content(
+        def _sync_vision(active_client: genai.Client) -> tuple[TModel | None, str, int, int]:
+            response = active_client.models.generate_content(
                 model=selected_model,
                 contents=cast(
                     Any,
@@ -323,38 +367,44 @@ class GeminiGateway:
                 return parsed_obj, text, in_tok, out_tok
             return response_schema.model_validate_json(text), text, in_tok, out_tok
 
-        try:
-            parsed, raw_text, in_tok, out_tok = await asyncio.wait_for(
-                asyncio.to_thread(_sync_vision),
-                timeout=self._settings.GEMINI_TIMEOUT_SECONDS,
-            )
-            return GenerationCallResult(
-                parsed=parsed,
-                raw_text=raw_text,
-                model=selected_model,
-                input_tokens=in_tok,
-                output_tokens=out_tok,
-                fallback_used=False,
-                estimated_cost_usd=estimate_gemini_cost_usd(
-                    selected_model,
+        vision_clients = (
+            [self._client, self._direct_client]
+            if self._direct_client is not None
+            else [self._client]
+        )
+        for active_client in vision_clients:
+            try:
+                parsed, raw_text, in_tok, out_tok = await asyncio.wait_for(
+                    asyncio.to_thread(_sync_vision, active_client),
+                    timeout=self._settings.GEMINI_TIMEOUT_SECONDS,
+                )
+                return GenerationCallResult(
+                    parsed=parsed,
+                    raw_text=raw_text,
+                    model=selected_model,
                     input_tokens=in_tok,
                     output_tokens=out_tok,
-                ),
-            )
-        except Exception as exc:
-            logger.warning(
-                "gemini_vision_failed",
-                extra={"extra_fields": {"error": str(exc)[:160]}},
-            )
-            return GenerationCallResult(
-                parsed=None,
-                raw_text="",
-                model="deterministic-fallback",
-                input_tokens=0,
-                output_tokens=0,
-                fallback_used=True,
-                estimated_cost_usd=0.0,
-            )
+                    fallback_used=False,
+                    estimated_cost_usd=estimate_gemini_cost_usd(
+                        selected_model,
+                        input_tokens=in_tok,
+                        output_tokens=out_tok,
+                    ),
+                )
+            except Exception as exc:
+                logger.warning(
+                    "gemini_vision_failed",
+                    extra={"extra_fields": {"error": scrub_pii(str(exc))[:160]}},
+                )
+        return GenerationCallResult(
+            parsed=None,
+            raw_text="",
+            model="deterministic-fallback",
+            input_tokens=0,
+            output_tokens=0,
+            fallback_used=True,
+            estimated_cost_usd=0.0,
+        )
 
 
 def get_gemini_gateway() -> GeminiGateway:

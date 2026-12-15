@@ -15,12 +15,15 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TurnstileAction } from '../../common/guards/turnstile.decorator';
+import { TurnstileGuard } from '../../common/guards/turnstile.guard';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import { AiService } from './ai.service';
@@ -38,6 +41,8 @@ export class AiController {
 
   @Public()
   @Post('search')
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('ai_search', { skipAuthenticated: true })
   @Throttle({ default: { limit: 30, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Ask Aashvo AI: hybrid pgvector RAG search across verified listings & policies' })

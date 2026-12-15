@@ -11,6 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { ROLES_KEY } from '../src/common/decorators/roles.decorator';
+import { TurnstileService } from '../src/common/guards/turnstile.service';
 import { validateEnv } from '../src/infrastructure/config/env.schema';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service';
 import { AiController } from '../src/modules/ai/ai.controller';
@@ -193,6 +194,7 @@ describe('AI Gateway RBAC, IDOR, HITL Approval & Config Validation', () => {
           { provide: PropertiesService, useValue: mockPropertiesService },
           { provide: SupportService, useValue: mockSupportService },
           { provide: AuditService, useValue: mockAuditService },
+          { provide: TurnstileService, useValue: { isEnabled: false, verifyToken: jest.fn(async () => undefined) } },
         ],
       }).compile();
 

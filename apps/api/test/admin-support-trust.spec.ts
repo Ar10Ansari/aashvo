@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { ROLES_KEY } from '../src/common/decorators/roles.decorator';
+import { TurnstileService } from '../src/common/guards/turnstile.service';
 import { AgreementsController } from '../src/modules/agreements/agreements.controller';
 import { AgreementsService } from '../src/modules/agreements/agreements.service';
 import { AuditService } from '../src/modules/audit/audit.module';
@@ -218,6 +219,7 @@ describe('Authoritative Admin, Guest Support, Review & Payment Confirm Controlle
         ReviewsService,
         { provide: PrismaService, useValue: prismaMock },
         { provide: AuditService, useValue: { record: jest.fn(async () => undefined) } },
+        { provide: TurnstileService, useValue: { isEnabled: false, verifyToken: jest.fn(async () => undefined) } },
       ],
     }).compile();
 

@@ -159,6 +159,7 @@ interface AppContextType {
   createSupportTicket: (
     ticket: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
       priority?: TicketPriority;
+      turnstileToken?: string | null;
     },
     initialMessage?: string
   ) => Promise<SupportTicket>;
@@ -302,6 +303,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createSupportTicket = async (
     ticketData: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
       priority?: TicketPriority;
+      turnstileToken?: string | null;
     },
     initialMessage?: string
   ): Promise<SupportTicket> => {
@@ -387,6 +389,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               description: ticketData.description,
               referenceListingId: ticketData.referenceListingId,
               attachments: uploadedAttachmentUrls,
+              turnstileToken: ticketData.turnstileToken,
             })
           : await createSupportTicketInBackend({
               category: ticketData.category,

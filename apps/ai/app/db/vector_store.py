@@ -201,6 +201,10 @@ class VectorStore:
     def is_postgres_configured(self) -> bool:
         return bool(self._database_url)
 
+    @property
+    def pool(self) -> AsyncConnectionPool[Any] | None:
+        return self._pool
+
     async def startup(self) -> None:
         if not self._database_url or self._pool is not None:
             return

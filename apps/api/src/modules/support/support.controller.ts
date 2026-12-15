@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -21,6 +22,8 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { TurnstileAction } from '../../common/guards/turnstile.decorator';
+import { TurnstileGuard } from '../../common/guards/turnstile.guard';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import {
@@ -59,6 +62,8 @@ export class SupportController {
 
   @Public()
   @Post('guest')
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('support_guest_ticket')
   @Throttle({ default: { limit: 5, ttl: 900000 } })
   @ApiOperation({ summary: 'Submit a guest inquiry or support ticket without an account' })
   @ApiResponse({ status: 201, type: SupportTicketResponseDto })

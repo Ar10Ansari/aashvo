@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { searchAashvoAi } from '../../services/aiService';
 import type { MealsOffered, Property, RoomType } from '../../types';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 
 interface AskAashvoAiPanelProps {
   properties: Property[];
@@ -42,6 +43,7 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState<AiSearchResponse | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   const runSearch = async (text: string) => {
     const clean = text.trim();
@@ -66,6 +68,7 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
           topK: 5,
         },
         properties,
+        turnstileToken,
       );
       setResult(response);
     } finally {
@@ -133,6 +136,8 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
             <span>{isSearching ? 'Searching...' : 'Ask AI'}</span>
           </button>
         </form>
+
+        <TurnstileWidget action="ai_search" onTokenChange={setTurnstileToken} />
 
         <div className="flex flex-wrap gap-1.5">
           {SAMPLE_PROMPTS.map((sample) => (

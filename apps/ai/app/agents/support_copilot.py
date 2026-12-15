@@ -3,11 +3,11 @@ from __future__ import annotations
 import time
 from typing import Any, Literal, TypedDict
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from app.core.security import TrustedActor
+from app.db.pg_checkpoint import PostgresJsonCheckpointSaver
 from app.db.vector_store import RetrievedChunk, SearchFilters, VectorStore
 from app.llm.gemini_client import GeminiGateway
 from app.observability.tracer import AiTelemetryRecorder
@@ -159,11 +159,12 @@ class SupportCopilotAgent:
         store: VectorStore,
         gateway: GeminiGateway,
         telemetry: AiTelemetryRecorder,
+        durable_checkpointing: bool = True,
     ) -> None:
         self._store = store
         self._gateway = gateway
         self._telemetry = telemetry
-        self._checkpointer = MemorySaver()
+        self._checkpointer = PostgresJsonCheckpointSaver(store=store, enabled=durable_checkpointing)
         self._graph = self._compile_graph()
 
     def _compile_graph(self) -> Any:

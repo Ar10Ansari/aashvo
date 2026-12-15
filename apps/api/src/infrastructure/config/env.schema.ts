@@ -188,6 +188,12 @@ const rawEnvSchema = z
     TWILIO_AUTH_TOKEN: z.string().trim().optional(),
     TWILIO_FROM_NUMBER: z.string().trim().optional(),
     PHONE_OTP_PEPPER: z.string().trim().min(16).optional(),
+    TURNSTILE_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((val) => val === 'true'),
+    CLOUDFLARE_TURNSTILE_SECRET_KEY: z.string().trim().optional(),
+    CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES: z.string().trim().optional(),
   })
   .superRefine((cfg, ctx) => {
     // Cryptographically ensure public and private keys belong to the exact same RSA keypair
@@ -228,6 +234,25 @@ const rawEnvSchema = z
     }
 
     const isHostedEnv = cfg.NODE_ENV === 'production' || cfg.NODE_ENV === 'staging';
+    if (cfg.TURNSTILE_ENABLED && !cfg.CLOUDFLARE_TURNSTILE_SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CLOUDFLARE_TURNSTILE_SECRET_KEY'],
+        message: 'is required when TURNSTILE_ENABLED=true',
+      });
+    }
+    if (
+      cfg.TURNSTILE_ENABLED &&
+      cfg.CLOUDFLARE_TURNSTILE_SECRET_KEY &&
+      isHostedEnv &&
+      PLACEHOLDER_MARKER.test(cfg.CLOUDFLARE_TURNSTILE_SECRET_KEY)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CLOUDFLARE_TURNSTILE_SECRET_KEY'],
+        message: 'placeholder Turnstile secret key is forbidden in staging/production',
+      });
+    }
     if (!isHostedEnv) {
       return;
     }

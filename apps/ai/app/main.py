@@ -63,8 +63,12 @@ class ServiceContainer:
             store=self.store,
             gateway=self.gateway,
             telemetry=self.telemetry,
+            durable_checkpointing=settings.AI_DURABLE_CHECKPOINTER_ENABLED,
         )
-        self.rate_limiter = SlidingWindowRateLimiter(settings.AI_RATE_LIMIT_PER_MINUTE)
+        self.rate_limiter = SlidingWindowRateLimiter(
+            settings.AI_RATE_LIMIT_PER_MINUTE,
+            distributed=settings.AI_DISTRIBUTED_RATE_LIMIT_ENABLED,
+        )
         self.latest_eval_summary: dict[str, Any] | None = None
 
 
@@ -113,8 +117,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         return {
             "status": "ready",
             "mode": "live_gemini" if container.gateway.is_live else "degraded_fallback",
+            "gatewayMode": container.gateway.gateway_mode,
+            "cloudflareAiGatewayConfigured": settings.has_cloudflare_ai_gateway,
             "geminiConfigured": container.gateway.is_live,
             "langfuseConfigured": settings.has_langfuse,
+            "durableCheckpointer": settings.AI_DURABLE_CHECKPOINTER_ENABLED,
+            "distributedRateLimiter": settings.AI_DISTRIBUTED_RATE_LIMIT_ENABLED,
             "store": store_status,
         }
 
@@ -131,7 +139,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         payload: AiSearchRequest,
         actor: TrustedActor = Depends(verify_internal_service_auth),
     ) -> AiSearchResponse:
-        container.rate_limiter.check(f"search:{actor.actor_id or actor.actor_role}")
+        await container.rate_limiter.check_async(
+            f"search:{actor.actor_id or actor.actor_role}",
+            pool=container.store.pool,
+        )
         return await container.rag.search(payload, actor)
 
     @app.post("/internal/v1/listings/analyze", response_model=AiListingAnalyzeResponse)
@@ -139,7 +150,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         payload: AiListingAnalyzeRequest,
         actor: TrustedActor = Depends(verify_internal_service_auth),
     ) -> AiListingAnalyzeResponse:
-        container.rate_limiter.check(f"listing:{actor.actor_id or actor.actor_role}")
+        await container.rate_limiter.check_async(
+            f"listing:{actor.actor_id or actor.actor_role}",
+            pool=container.store.pool,
+        )
         return await container.listing.analyze(payload, actor)
 
     @app.post("/internal/v1/support/copilot", response_model=SupportCopilotResponse)
@@ -148,7 +162,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         actor: TrustedActor = Depends(verify_internal_service_auth),
     ) -> SupportCopilotResponse:
         require_staff_actor(actor)
-        container.rate_limiter.check(f"copilot:{actor.actor_id or 'staff'}")
+        await container.rate_limiter.check_async(
+            f"copilot:{actor.actor_id or 'staff'}",
+            pool=container.store.pool,
+        )
         return await container.copilot.run(payload, actor)
 
     @app.get("/internal/v1/metrics/overview")

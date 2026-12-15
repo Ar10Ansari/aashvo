@@ -111,9 +111,14 @@ function buildLocalFallbackSearch(
 export async function searchAashvoAi(
   req: AiSearchRequest,
   fallbackProperties: Property[] = [],
+  turnstileToken?: string | null,
 ): Promise<AiSearchResponse> {
   try {
-    return await apiClient.post<AiSearchResponse>('/ai/search', req);
+    return turnstileToken
+      ? await apiClient.post<AiSearchResponse>('/ai/search', req, {
+          headers: { 'x-cf-turnstile-response': turnstileToken },
+        })
+      : await apiClient.post<AiSearchResponse>('/ai/search', req);
   } catch {
     return buildLocalFallbackSearch(req, fallbackProperties);
   }

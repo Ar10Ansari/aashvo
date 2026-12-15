@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Property } from '../../types';
 import { formatINR, getFreshnessInfo, getProviderBadge, formatRoomType } from '../../utils/formatters';
+import { toOptimizedImageUrl, toOptimizedSrcSet } from '../../utils/mediaUrl';
 import { MapPin, ArrowUpRight, Bookmark, Scale, Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { savedService } from '../../services/savedService';
@@ -67,7 +68,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
       {/* Property Image Container */}
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-ivory-200">
         <img
-          src={property.images[0]}
+          src={toOptimizedImageUrl(property.images[0], { width: 800, quality: 80 })}
+          srcSet={toOptimizedSrcSet(property.images[0], [480, 800, 1200])}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           alt={property.title}
           loading="lazy"
           decoding="async"

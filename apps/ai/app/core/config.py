@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,11 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_SECONDS: float = Field(default=20.0, ge=1.0, le=120.0)
     GEMINI_EMBED_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1.0, le=60.0)
 
+    CLOUDFLARE_AI_GATEWAY_ENABLED: bool = False
+    CLOUDFLARE_AI_GATEWAY_BASE_URL: str | None = None
+    CLOUDFLARE_AI_GATEWAY_TOKEN: str | None = None
+    AI_GATEWAY_DIRECT_FALLBACK: bool = False
+
     LANGFUSE_PUBLIC_KEY: str | None = None
     LANGFUSE_SECRET_KEY: str | None = None
     LANGFUSE_HOST: str = "https://cloud.langfuse.com"
@@ -45,14 +51,39 @@ class Settings(BaseSettings):
     AI_MAX_IMAGE_BYTES: int = Field(default=5 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024)
     AI_ALLOWED_IMAGE_HOSTS: str = "images.unsplash.com,assets.aashvo.in,cdn.staging.aashvo.in"
     AI_RATE_LIMIT_PER_MINUTE: int = Field(default=60, ge=5, le=1000)
+    AI_DISTRIBUTED_RATE_LIMIT_ENABLED: bool = True
+    AI_DURABLE_CHECKPOINTER_ENABLED: bool = True
 
-    @field_validator("GEMINI_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "DATABASE_URL", mode="before")
+    @field_validator(
+        "GEMINI_API_KEY",
+        "CLOUDFLARE_AI_GATEWAY_BASE_URL",
+        "CLOUDFLARE_AI_GATEWAY_TOKEN",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "DATABASE_URL",
+        mode="before",
+    )
     @classmethod
     def _empty_to_none(cls, value: str | None) -> str | None:
         if value is None:
             return None
         stripped = str(value).strip()
         return stripped or None
+
+    @field_validator("CLOUDFLARE_AI_GATEWAY_BASE_URL")
+    @classmethod
+    def _validate_gateway_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("CLOUDFLARE_AI_GATEWAY_BASE_URL must use https:// with a valid hostname")
+        host = parsed.hostname.lower()
+        if host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or host.endswith(".local") or host.endswith(".internal"):
+            raise ValueError("CLOUDFLARE_AI_GATEWAY_BASE_URL cannot point to loopback or internal hosts")
+        if parsed.query or parsed.fragment:
+            raise ValueError("CLOUDFLARE_AI_GATEWAY_BASE_URL must not contain query strings or fragments")
+        return value.rstrip("/")
 
     @property
     def allowed_image_hosts(self) -> set[str]:
@@ -63,11 +94,23 @@ class Settings(BaseSettings):
         return bool(self.GEMINI_API_KEY and not _PLACEHOLDER_PATTERN.search(self.GEMINI_API_KEY))
 
     @property
+    def has_cloudflare_ai_gateway(self) -> bool:
+        return bool(
+            self.CLOUDFLARE_AI_GATEWAY_ENABLED
+            and self.CLOUDFLARE_AI_GATEWAY_BASE_URL
+            and not _PLACEHOLDER_PATTERN.search(self.CLOUDFLARE_AI_GATEWAY_BASE_URL)
+        )
+
+    @property
     def has_langfuse(self) -> bool:
         return bool(self.LANGFUSE_PUBLIC_KEY and self.LANGFUSE_SECRET_KEY)
 
     @model_validator(mode="after")
     def _validate_hosted_security(self) -> Settings:
+        if self.CLOUDFLARE_AI_GATEWAY_ENABLED and not self.CLOUDFLARE_AI_GATEWAY_BASE_URL:
+            raise ValueError(
+                "CLOUDFLARE_AI_GATEWAY_BASE_URL is required when CLOUDFLARE_AI_GATEWAY_ENABLED=true"
+            )
         if self.APP_ENV in ("staging", "production"):
             secret = self.AI_INTERNAL_SHARED_SECRET or ""
             if len(secret) < 32 or _PLACEHOLDER_PATTERN.search(secret):

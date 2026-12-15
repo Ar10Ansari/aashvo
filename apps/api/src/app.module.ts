@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { RolesGuard } from './common/guards/roles.guard';
+import { TurnstileModule } from './common/guards/turnstile.module';
 import { RequestIdInterceptor } from './common/interceptors/request-id.interceptor';
 import { AppConfigModule } from './infrastructure/config/config.module';
 import type { AppConfig } from './infrastructure/config/env.schema';
@@ -46,6 +47,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
   imports: [
     AppConfigModule,
     ObservabilityModule,
+    TurnstileModule,
     PrismaModule,
     AuditModule,
     UsersModule,

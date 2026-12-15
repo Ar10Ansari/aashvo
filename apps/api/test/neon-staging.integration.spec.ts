@@ -143,7 +143,7 @@ describe('Neon Staging PostgreSQL Integration & Production Isolation Suite', () 
   });
 
   describe('3. Schema Integrity & Table Existence in aashvo_staging', () => {
-    it('confirms all 33 domain application tables + migration ledger exist in aashvo_staging', async () => {
+    it('confirms all 37 domain application tables + migration ledger exist in aashvo_staging', async () => {
       const tables = await prisma.$queryRawUnsafe<Array<{ table_name: string }>>(`
         SELECT table_name 
         FROM information_schema.tables 
@@ -163,18 +163,27 @@ describe('Neon Staging PostgreSQL Integration & Production Isolation Suite', () 
       expect(tableNames).toContain('audit_logs');
       expect(tableNames).toContain('marketplace_profiles');
       expect(tableNames).toContain('flatmate_profiles');
+      expect(tableNames).toContain('phone_otp_challenges');
+      expect(tableNames).toContain('ai_document_chunks');
+      expect(tableNames).toContain('ai_pending_actions');
+      expect(tableNames).toContain('ai_telemetry_logs');
+      expect(tableNames).toContain('ai_rate_limit_events');
+      expect(tableNames).toContain('ai_graph_checkpoints');
+      expect(tableNames).toContain('ai_sync_jobs');
 
-      expect(tableNames.length).toBeGreaterThanOrEqual(34);
+      expect(tableNames.length).toBeGreaterThanOrEqual(42);
     });
 
-    it('confirms all 8 Prisma migrations are registered with zero rollbacks in _prisma_migrations', async () => {
+    it('confirms all 10 Prisma migrations (including AI durability & job queue) are registered with zero rollbacks', async () => {
       const migrations = await prisma.$queryRawUnsafe<Array<{ migration_name: string; rolled_back_at: string | null }>>(`
         SELECT migration_name, rolled_back_at 
         FROM _prisma_migrations 
         ORDER BY started_at ASC
       `);
 
-      expect(migrations.length).toBe(8);
+      expect(migrations.length).toBe(10);
+      expect(migrations.map((m) => m.migration_name)).toContain('20261205000000_ai_pgvector_foundation');
+      expect(migrations.map((m) => m.migration_name)).toContain('20261215120000_ai_durability_and_job_queue');
       for (const m of migrations) {
         expect(m.rolled_back_at).toBeNull();
       }
@@ -306,6 +315,55 @@ describe('Neon Staging PostgreSQL Integration & Production Isolation Suite', () 
 
       // 3. Assert createdUserIds tracking array is completely drained
       expect(createdUserIds).toHaveLength(0);
+    });
+  });
+
+  describe('5. Live pgvector (768d HNSW Cosine) & Extension Verification', () => {
+    it('confirms vector, pg_trgm, and citext extensions are active and runs synthetic 768d vector + FTS probe', async () => {
+      const exts = await prisma.$queryRawUnsafe<Array<{ extname: string }>>(`
+        SELECT extname FROM pg_extension WHERE extname IN ('vector', 'pg_trgm', 'citext')
+      `);
+      const extNames = exts.map((e) => e.extname);
+      expect(extNames).toEqual(expect.arrayContaining(['vector', 'pg_trgm', 'citext']));
+
+      const probeId = randomUUID();
+      const vecValues = Array.from({ length: 768 }, (_, idx) => (idx === 0 ? '1' : '0')).join(',');
+      const vectorLiteral = `[${vecValues}]`;
+
+      try {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO ai_document_chunks (source_type, source_id, chunk_index, title, content, metadata, content_hash, embedding_model, embedding)
+           VALUES ('qa_synthetic_vector_probe', $1, 0, 'Synthetic Vector Probe', 'Sunlit Indiranagar family suite verification probe', '{"city":"Bengaluru"}'::jsonb, $2, 'gemini-embedding-001', $3::vector(768))`,
+          probeId,
+          `hash-${probeId}`,
+          vectorLiteral,
+        );
+
+        const hits = await prisma.$queryRawUnsafe<Array<{ source_id: string; similarity: number }>>(
+          `SELECT source_id, (1 - (embedding <=> $1::vector(768)))::float8 AS similarity
+           FROM ai_document_chunks
+           WHERE source_type = 'qa_synthetic_vector_probe'
+             AND source_id = $2
+             AND to_tsvector('english', content) @@ plainto_tsquery('english', 'Indiranagar family')`,
+          vectorLiteral,
+          probeId,
+        );
+
+        expect(hits).toHaveLength(1);
+        expect(hits[0].source_id).toBe(probeId);
+        expect(hits[0].similarity).toBeGreaterThan(0.99);
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DELETE FROM ai_document_chunks WHERE source_type = 'qa_synthetic_vector_probe' AND source_id = $1`,
+          probeId,
+        );
+      }
+
+      const leftover = await prisma.$queryRawUnsafe<Array<{ count: bigint }>>(
+        `SELECT COUNT(*)::bigint AS count FROM ai_document_chunks WHERE source_type = 'qa_synthetic_vector_probe' AND source_id = $1`,
+        probeId,
+      );
+      expect(Number(leftover[0]?.count ?? 0)).toBe(0);
     });
   });
 });

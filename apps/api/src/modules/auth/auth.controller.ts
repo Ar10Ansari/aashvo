@@ -10,6 +10,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -22,6 +23,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { TurnstileAction } from '../../common/guards/turnstile.decorator';
+import { TurnstileGuard } from '../../common/guards/turnstile.guard';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AppConfig } from '../../infrastructure/config/env.schema';
 import type { AuthenticatedUser } from '../users/users.types';
@@ -160,6 +163,8 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('register')
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   @ApiOperation({ summary: 'Register a new user account and profile' })
   @ApiResponse({ status: 201, type: AuthSessionResponseDto })
@@ -351,6 +356,8 @@ export class AuthController {
 
   @Post('forgot-password')
   @Public()
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('forgot_password')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 900000 } })
   @ApiOperation({ summary: 'Request password recovery message (constant generic response)' })
