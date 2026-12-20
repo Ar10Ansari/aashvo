@@ -6,7 +6,6 @@ import { Navbar } from './components/layout/Navbar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Hero } from './components/hero/Hero';
 import { TrustFeatures } from './components/features/TrustFeatures';
-import { SpatialShowcaseSection } from './components/showcase/SpatialShowcaseSection';
 import { DiscoverySection } from './components/discovery/DiscoverySection';
 import { OurFounders } from './components/about/OurFounders';
 import { Footer } from './components/layout/Footer';
@@ -251,10 +250,7 @@ const MainLayout: React.FC = () => {
         {/* 3. Transparent-cost, freshness badges, Rent Split & Rental Trust banner */}
         <TrustFeatures />
 
-        {/* 4. Interactive Lazy-Loaded 3D Architectural Living Showcase */}
-        <SpatialShowcaseSection />
-
-        {/* 5. Property & Flatmate Discovery Grid */}
+        {/* 4. Property & Flatmate Discovery Grid */}
         <DiscoverySection />
 
         {/* 6. Our Founders & Mission Section */}
