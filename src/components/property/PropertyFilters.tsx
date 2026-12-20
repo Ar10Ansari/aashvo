@@ -123,7 +123,7 @@ export const PropertyFilters: React.FC = () => {
             type="range"
             min="10000"
             max="60000"
-            step="2000"
+            step="1000"
             value={filters.maxBudget}
             onChange={e => setFilters(prev => ({ ...prev, maxBudget: Number(e.target.value) }))}
             className="w-full accent-forest-700 cursor-pointer h-6"

@@ -1,0 +1,11 @@
+dist
+apps/api/dist
+packages/contracts/dist
+apps/ai/.venv
+coverage
+node_modules
+scratch
+playwright-report
+test-results
+*.sql
+*.md

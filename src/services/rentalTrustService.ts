@@ -164,11 +164,11 @@ const SEED_REVIEWS: TenancyReview[] = [
 const SEED_DISPUTES: RentalDispute[] = [];
 
 // Local memory stores
-let mockAgreements = [...SEED_AGREEMENTS];
-let mockPayments = [...SEED_PAYMENTS];
-let mockInspections = [...SEED_INSPECTIONS];
-let mockReviews = [...SEED_REVIEWS];
-let mockDisputes = [...SEED_DISPUTES];
+const mockAgreements = [...SEED_AGREEMENTS];
+const mockPayments = [...SEED_PAYMENTS];
+const mockInspections = [...SEED_INSPECTIONS];
+const mockReviews = [...SEED_REVIEWS];
+const mockDisputes = [...SEED_DISPUTES];
 
 // ==========================================
 // MAPPERS (SNAKE_CASE <-> CAMELCASE)

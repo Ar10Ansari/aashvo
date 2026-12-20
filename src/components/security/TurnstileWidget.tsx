@@ -24,7 +24,8 @@ declare global {
   }
 }
 
-const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const TURNSTILE_SCRIPT_SRC =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 let scriptLoaderPromise: Promise<void> | null = null;
 
 export function getTurnstileSiteKey(): string {
@@ -59,9 +60,13 @@ function loadTurnstileScript(): Promise<void> {
         return;
       }
       existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Failed to load Cloudflare Turnstile')), {
-        once: true,
-      });
+      existing.addEventListener(
+        'error',
+        () => reject(new Error('Failed to load Cloudflare Turnstile')),
+        {
+          once: true,
+        },
+      );
       return;
     }
 
@@ -183,7 +188,11 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
           </button>
         )}
       </div>
-      <div id={`turnstile-${fallbackId}`} ref={containerRef} data-testid={`turnstile-widget-${action}`} />
+      <div
+        id={`turnstile-${fallbackId}`}
+        ref={containerRef}
+        data-testid={`turnstile-widget-${action}`}
+      />
       {status === 'error' && (
         <p className="mt-1 text-[11px] text-amber-700">
           Security check could not load. Please retry or check network extensions.

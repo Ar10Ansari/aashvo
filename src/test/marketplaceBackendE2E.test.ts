@@ -39,7 +39,7 @@ async function httpRequest(
   });
 
   const text = await response.text();
-  let json: any = null;
+  let json: any;
   try {
     json = JSON.parse(text);
   } catch {
@@ -63,7 +63,7 @@ function execLocalDb(sql: string): void {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'ignore'],
     });
-  } catch (err) {
+  } catch {
     try {
       const escapedSql = `SET session_replication_role = replica; ${sql}`.replace(/"/g, '\\"');
       execSync(`npx supabase db query --local "${escapedSql}"`, {
@@ -80,21 +80,21 @@ describe('Marketplace Backend End-to-End Suite (Journeys B, C, D, E)', () => {
   let isLocalStackRunning = false;
   const testId = Date.now();
 
-  let userA = {
+  const userA = {
     email: `host.a.${testId}@aashvo.in`,
     password: 'StrongPassword123#',
     id: '',
     token: '',
   };
 
-  let userB = {
+  const userB = {
     email: `intruder.b.${testId}@aashvo.in`,
     password: 'StrongPassword123#',
     id: '',
     token: '',
   };
 
-  let userC = {
+  const userC = {
     email: `renter.c.${testId}@aashvo.in`,
     password: 'StrongPassword123#',
     id: '',

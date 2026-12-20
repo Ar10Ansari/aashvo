@@ -352,7 +352,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // 1. Authoritative NestJS REST endpoint (including media attachment upload when signed in)
     if (!currentUser?.isDemo) {
       try {
-        let uploadedAttachmentUrls: string[] = [];
+        const uploadedAttachmentUrls: string[] = [];
         if (ticketData.attachments && ticketData.attachments.length > 0 && currentUser) {
           for (const attachment of ticketData.attachments) {
             if (attachment.url?.startsWith('data:')) {

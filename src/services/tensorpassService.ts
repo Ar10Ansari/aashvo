@@ -68,9 +68,7 @@ Rules:
 const AASHVO_APPROVAL_POLICY: ApprovalPolicy = {
   mode: 'ask',
   timeoutMs: 300_000,
-  rules: [
-    { tool: 'submit_inquiry', effect: 'ask' },
-  ],
+  rules: [{ tool: 'submit_inquiry', effect: 'ask' }],
 };
 
 function buildAuthedFetch(): typeof fetch {
@@ -111,26 +109,35 @@ function extractListingCards(toolJson: unknown, fallbackProps: Property[]): Assi
     mapped.push({
       id: item.id,
       title: item.title,
-      city: typeof item.city === 'string' ? item.city : localMatch?.city ?? '',
-      locality: typeof item.locality === 'string' ? item.locality : localMatch?.locality ?? '',
-      rentAmount: typeof item.rentAmount === 'number' ? item.rentAmount : localMatch?.rent ?? 0,
-      brokerageFee: typeof item.brokerageFee === 'number' ? item.brokerageFee : localMatch?.brokerageFee,
+      city: typeof item.city === 'string' ? item.city : (localMatch?.city ?? ''),
+      locality: typeof item.locality === 'string' ? item.locality : (localMatch?.locality ?? ''),
+      rentAmount: typeof item.rentAmount === 'number' ? item.rentAmount : (localMatch?.rent ?? 0),
+      brokerageFee:
+        typeof item.brokerageFee === 'number' ? item.brokerageFee : localMatch?.brokerageFee,
       category: typeof item.category === 'string' ? item.category : localMatch?.category,
-      mealsOffered: typeof item.mealsOffered === 'string' ? item.mealsOffered : localMatch?.mealsOffered,
+      mealsOffered:
+        typeof item.mealsOffered === 'string' ? item.mealsOffered : localMatch?.mealsOffered,
       familyLivesOnProperty:
         typeof item.familyLivesOnProperty === 'boolean'
           ? item.familyLivesOnProperty
           : localMatch?.familyLivesOnProperty,
-      amenities: Array.isArray(item.amenities) ? (item.amenities as string[]).slice(0, 6) : localMatch?.amenities.slice(0, 6),
+      amenities: Array.isArray(item.amenities)
+        ? (item.amenities as string[]).slice(0, 6)
+        : localMatch?.amenities.slice(0, 6),
       primaryPhotoUrl:
         typeof item.primaryPhotoUrl === 'string'
           ? item.primaryPhotoUrl
-          : localMatch?.images?.[0] ?? null,
+          : (localMatch?.images?.[0] ?? null),
     });
   }
 
   // Handle single get_property_details result
-  if (mapped.length === 0 && typeof obj.id === 'string' && typeof obj.title === 'string' && typeof obj.rentAmount === 'number') {
+  if (
+    mapped.length === 0 &&
+    typeof obj.id === 'string' &&
+    typeof obj.title === 'string' &&
+    typeof obj.rentAmount === 'number'
+  ) {
     const photos = Array.isArray(obj.photos) ? obj.photos : [];
     mapped.push({
       id: obj.id,
@@ -141,7 +148,8 @@ function extractListingCards(toolJson: unknown, fallbackProps: Property[]): Assi
       brokerageFee: typeof obj.brokerageFee === 'number' ? obj.brokerageFee : undefined,
       category: typeof obj.category === 'string' ? obj.category : undefined,
       mealsOffered: typeof obj.mealsOffered === 'string' ? obj.mealsOffered : undefined,
-      familyLivesOnProperty: typeof obj.familyLivesOnProperty === 'boolean' ? obj.familyLivesOnProperty : undefined,
+      familyLivesOnProperty:
+        typeof obj.familyLivesOnProperty === 'boolean' ? obj.familyLivesOnProperty : undefined,
       amenities: Array.isArray(obj.amenities) ? (obj.amenities as string[]).slice(0, 6) : undefined,
       primaryPhotoUrl: typeof photos[0] === 'string' ? photos[0] : null,
     });

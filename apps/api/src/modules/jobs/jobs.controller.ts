@@ -11,7 +11,9 @@ export class JobsController {
 
   @Get('status')
   @Roles('admin')
-  @ApiOperation({ summary: 'Inspect durable AI sync and NotificationOutbox queue depth & dead-letters' })
+  @ApiOperation({
+    summary: 'Inspect durable AI sync and NotificationOutbox queue depth & dead-letters',
+  })
   getQueueStatus() {
     return this.backgroundJobsService.getQueueHealthSummary();
   }

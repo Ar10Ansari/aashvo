@@ -60,11 +60,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async enqueuePropertyReindexJob(
-    propertyId: string,
-    action: 'upsert' | 'delete',
-  ): Promise<void> {
-    if (typeof (this.prisma as { aiSyncJob?: { upsert?: unknown } }).aiSyncJob?.upsert !== 'function') {
+  async enqueuePropertyReindexJob(propertyId: string, action: 'upsert' | 'delete'): Promise<void> {
+    if (
+      typeof (this.prisma as { aiSyncJob?: { upsert?: unknown } }).aiSyncJob?.upsert !== 'function'
+    ) {
       return;
     }
 
@@ -129,7 +128,10 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
     failed: number;
     deadLettered: number;
   }> {
-    if (typeof (this.prisma as { aiSyncJob?: { findMany?: unknown } }).aiSyncJob?.findMany !== 'function') {
+    if (
+      typeof (this.prisma as { aiSyncJob?: { findMany?: unknown } }).aiSyncJob?.findMany !==
+      'function'
+    ) {
       return { processed: 0, failed: 0, deadLettered: 0 };
     }
 
@@ -217,7 +219,9 @@ export class BackgroundJobsService implements OnModuleInit, OnModuleDestroy {
           data: {
             status: 'completed',
             completedAt: new Date(),
-            lastError: aiServiceUrl ? null : 'Completed (AI_SERVICE_URL not configured; watermark updated)',
+            lastError: aiServiceUrl
+              ? null
+              : 'Completed (AI_SERVICE_URL not configured; watermark updated)',
           },
         });
         processed += 1;

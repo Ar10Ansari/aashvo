@@ -23,6 +23,9 @@ export default defineConfig({
           if (id.includes('packages/contracts')) {
             return 'vendor-contracts';
           }
+          if (id.includes('@tensorpass/') || id.includes('@modelcontextprotocol/')) {
+            return 'vendor-mcp';
+          }
         },
       },
     },

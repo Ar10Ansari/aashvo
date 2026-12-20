@@ -61,7 +61,9 @@ export class McpController {
 
   @Post('api/v1/mcp')
   @Public()
-  @ApiOperation({ summary: 'Streamable HTTP MCP endpoint for @tensorpass/aiconnect and MCP clients' })
+  @ApiOperation({
+    summary: 'Streamable HTTP MCP endpoint for @tensorpass/aiconnect and MCP clients',
+  })
   async handleMcpPost(
     @CurrentUser() caller: AuthenticatedUser | null,
     @Body() body: unknown,
@@ -83,13 +85,20 @@ export class McpController {
       throw new BadRequestException('Invalid MCP JSON-RPC payload.');
     }
 
-    const items: JsonRpcRequest[] = Array.isArray(body) ? (body as JsonRpcRequest[]) : [body as JsonRpcRequest];
+    const items: JsonRpcRequest[] = Array.isArray(body)
+      ? (body as JsonRpcRequest[])
+      : [body as JsonRpcRequest];
     if (items.length === 0 || items.length > 10) {
       throw new BadRequestException('MCP JSON-RPC batch size must be between 1 and 10.');
     }
 
     // Cross-check SEP-2243 Mcp-Method header when present on single JSON-RPC call
-    if (!Array.isArray(body) && mcpMethodHeader && items[0]?.method && mcpMethodHeader !== items[0].method) {
+    if (
+      !Array.isArray(body) &&
+      mcpMethodHeader &&
+      items[0]?.method &&
+      mcpMethodHeader !== items[0].method
+    ) {
       throw new BadRequestException('Mcp-Method header does not match JSON-RPC method.');
     }
 

@@ -169,7 +169,7 @@ export function computeDetailedCompatibility(
   if (locationRatio >= 0.7) explanations.push(locationExpl);
 
   // 3. LIFESTYLE COMPATIBILITY (Weight: 20 default)
-  let cleanlinessPart = 0.5;
+  let cleanlinessPart: number;
   if (caller.cleanliness === candidate.cleanliness) {
     cleanlinessPart = 1.0;
   } else if (
@@ -194,7 +194,7 @@ export function computeDetailedCompatibility(
     smokingPart = 0.1;
   }
 
-  let petsPart = 0.8;
+  let petsPart: number;
   if (caller.petFriendly === candidate.petFriendly) {
     petsPart = 1.0;
   } else if (candidate.petFriendly) {

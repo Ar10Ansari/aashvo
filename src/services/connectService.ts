@@ -33,7 +33,7 @@ let demoSwipes: { targetUserId: string; action: 'like' | 'pass'; timestamp: numb
 let demoMatches: ConnectMatchItem[] = [];
 let demoMessages: Record<string, ConnectMessageItem[]> = {};
 let demoHidden = false;
-let demoBlockedUsers = new Set<string>();
+const demoBlockedUsers = new Set<string>();
 let demoIntentions: FlatmateIntention[] = ['has_room', 'needs_room', 'team_up'];
 
 /**
@@ -322,7 +322,7 @@ export const connectService = {
       return await apiClient.patch<{ intentions: FlatmateIntention[] }>('/connect/intentions', {
         intentions,
       });
-    } catch (err) {
+    } catch {
       demoIntentions = [...intentions];
       return { intentions: demoIntentions };
     }
@@ -337,7 +337,7 @@ export const connectService = {
         targetUserId,
         action,
       });
-    } catch (err) {
+    } catch {
       // Demo fallback: simulate swipe and match
       demoSwipes.push({ targetUserId, action, timestamp: Date.now() });
 
@@ -409,7 +409,7 @@ export const connectService = {
   async undo(): Promise<ConnectUndoResponse> {
     try {
       return await apiClient.post<ConnectUndoResponse>('/connect/undo');
-    } catch (err) {
+    } catch {
       if (demoSwipes.length === 0) {
         throw new Error('No previous swipe action to undo.');
       }

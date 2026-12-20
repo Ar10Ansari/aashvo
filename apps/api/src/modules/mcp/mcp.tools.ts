@@ -244,7 +244,10 @@ export const MCP_TOOL_CATALOG: McpToolDescriptor[] = [
         maxBudget: { type: 'number', minimum: 1000 },
         hasRoom: { type: 'boolean' },
         roomType: { type: 'string', enum: ['private_room', 'shared_room', 'entire_flat'] },
-        foodHabit: { type: 'string', enum: ['Vegetarian', 'Non-Vegetarian', 'Vegan', 'Eggetarian'] },
+        foodHabit: {
+          type: 'string',
+          enum: ['Vegetarian', 'Non-Vegetarian', 'Vegan', 'Eggetarian'],
+        },
         sleepRoutine: { type: 'string', enum: ['Early Bird', 'Night Owl', 'Flexible'] },
         limit: { type: 'integer', minimum: 1, maximum: 15 },
       },

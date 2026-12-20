@@ -50,7 +50,9 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch {}
+      } catch {
+        // Ignore malformed local preference payloads and use defaults.
+      }
     }
     return {
       foodHabit: 'Vegetarian',

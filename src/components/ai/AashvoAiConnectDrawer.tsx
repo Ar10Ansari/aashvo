@@ -238,11 +238,15 @@ export const AashvoAiConnectDrawer: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void tensorpassService.connectWallet()}
-                      disabled={connState.status === 'connecting' || connState.status === 'signingIn'}
+                      disabled={
+                        connState.status === 'connecting' || connState.status === 'signingIn'
+                      }
                       className="min-h-[36px] px-2.5 py-1 rounded-xl border border-forest-800/25 bg-forest-50 hover:bg-forest-100 text-forest-900 text-[11px] font-semibold inline-flex items-center gap-1"
                     >
                       <PlugZap className="w-3.5 h-3.5" />
-                      <span>{connState.status === 'connecting' ? 'Connecting...' : 'Connect Wallet'}</span>
+                      <span>
+                        {connState.status === 'connecting' ? 'Connecting...' : 'Connect Wallet'}
+                      </span>
                     </button>
                   )}
 
@@ -303,7 +307,9 @@ export const AashvoAiConnectDrawer: React.FC = () => {
                       <span>Verified Data Only · Explicit Inquiry Confirmation</span>
                     </div>
                     <p className="text-xs text-charcoal-600 leading-relaxed">
-                      Ask about zero-brokerage flats, genuine resident Family Stays (with exact meal status), flatmate matching criteria, or Rental Trust rules. Inquiries always ask for your explicit approval first.
+                      Ask about zero-brokerage flats, genuine resident Family Stays (with exact meal
+                      status), flatmate matching criteria, or Rental Trust rules. Inquiries always
+                      ask for your explicit approval first.
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {QUICK_STARTERS.map((starter) => (
@@ -368,7 +374,10 @@ export const AashvoAiConnectDrawer: React.FC = () => {
                             >
                               {card.primaryPhotoUrl && (
                                 <img
-                                  src={toOptimizedImageUrl(card.primaryPhotoUrl, { width: 240, quality: 75 })}
+                                  src={toOptimizedImageUrl(card.primaryPhotoUrl, {
+                                    width: 240,
+                                    quality: 75,
+                                  })}
                                   alt={card.title}
                                   className="w-16 h-16 rounded-lg object-cover shrink-0 bg-ivory-200"
                                 />
@@ -448,7 +457,9 @@ export const AashvoAiConnectDrawer: React.FC = () => {
                           : 'Checking verified AASHVO data...'}
                       </span>
                     </div>
-                    {streamingText && <p className="whitespace-pre-line text-charcoal-800">{streamingText}</p>}
+                    {streamingText && (
+                      <p className="whitespace-pre-line text-charcoal-800">{streamingText}</p>
+                    )}
                   </div>
                 )}
 
@@ -461,13 +472,17 @@ export const AashvoAiConnectDrawer: React.FC = () => {
                   >
                     <div className="flex items-center gap-2 text-forest-900 font-semibold text-xs">
                       <CheckCircle2 className="w-4 h-4 text-forest-700" />
-                      <span>Confirm Action: {pendingApproval.request.tool.title ?? pendingApproval.request.call.name}</span>
+                      <span>
+                        Confirm Action:{' '}
+                        {pendingApproval.request.tool.title ?? pendingApproval.request.call.name}
+                      </span>
                     </div>
                     <pre className="text-[11px] bg-ivory-100 rounded-xl p-2.5 overflow-x-auto text-charcoal-800">
                       {JSON.stringify(pendingApproval.request.call.arguments, null, 2)}
                     </pre>
                     <p className="text-[11px] text-charcoal-600">
-                      Only send inquiries you intend to pursue. Never send token deposits online before visiting safely.
+                      Only send inquiries you intend to pursue. Never send token deposits online
+                      before visiting safely.
                     </p>
                     <div className="flex items-center justify-end gap-2">
                       <button

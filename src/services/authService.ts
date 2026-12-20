@@ -87,7 +87,7 @@ export function isValidPassword(password: string): { valid: boolean; reason?: st
 export async function initiateGoogleOAuth(options: OAuthInitiateOptions): Promise<OAuthInitiateResult> {
   const { redirectTo, allowedOrigins } = options;
 
-  let redirectOrigin = '';
+  let redirectOrigin: string;
   try {
     redirectOrigin = new URL(redirectTo).origin;
   } catch {
@@ -310,7 +310,7 @@ export function evaluateActionEligibility(
 
   const missing: string[] = [];
   let requiresPhone = false;
-  let requiresEmail = true;
+  const requiresEmail = true;
   let requiresFamily = false;
 
   // Rule: Suspended accounts cannot perform actions

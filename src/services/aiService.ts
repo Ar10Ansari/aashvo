@@ -82,6 +82,15 @@ function buildLocalFallbackSearch(
     score: Number(Math.min(0.95, 0.5 + hits * 0.1).toFixed(3)),
   }));
 
+  const isPrivacyPolicyQuery = /\b(address|privacy|mask|masking|exact location|hide)\b/i.test(req.query);
+  const isBrokeragePolicyQuery = /\b(brokerage|commission|fee|advance)\b/i.test(req.query);
+
+  const policyAnswer = isPrivacyPolicyQuery
+    ? 'Aashvo masks exact street addresses, flat numbers, and building names in all public listings. Only the approximate locality/sector is shown until a verified viewing or tenancy agreement is confirmed.'
+    : isBrokeragePolicyQuery
+      ? 'Aashvo is 100% zero-brokerage for owners and seekers listing directly on the platform. Never pay advance booking fees before verifying the property in person.'
+      : null;
+
   const answer =
     citations.length > 0
       ? `Found ${citations.length} verified Aashvo listing(s) matching "${req.query}":\n` +
@@ -89,12 +98,13 @@ function buildLocalFallbackSearch(
           .slice(0, 3)
           .map((c) => `- ${c.title} (${c.locality}, ${c.city}) — Rs ${c.rentAmount}/mo`)
           .join('\n')
-      : 'No verified listings matched those filters right now. Try adjusting your city, locality, or budget.';
+      : policyAnswer ??
+        'No verified listings matched those filters right now. Try adjusting your city, locality, or budget.';
 
   return {
     answer,
     grounded: true,
-    confidenceScore: citations.length > 0 ? 0.72 : 0.9,
+    confidenceScore: citations.length > 0 ? 0.72 : policyAnswer ? 0.8 : 0.45,
     citations,
     matchedPropertyIds: citations.map((c) => c.sourceId),
     model: 'local-offline-fallback',
@@ -133,8 +143,13 @@ export async function analyzeListingWithAi(
     // Offline deterministic preview fallback when user is signed out or backend sidecar is unreachable
     const notes = req.rawNotes.trim();
     const rentMatch = notes.match(/(?:rs\.?|inr|₹)?\s*([1-9]\d{3,5})\b/i);
+    const locationMatch = notes.match(
+      /\bin\s+([A-Za-z0-9][A-Za-z0-9\s-]{2,35}?)(?=\s+(?:rent|rs\.?|inr|₹|deposit|meals?|wifi|wi-fi|ac|fully|semi|for|near|with)\b|,|\.|$)/i,
+    );
+    const parsedLocation = locationMatch?.[1]?.trim();
+    const extractedLocation = parsedLocation || req.localityHint || req.cityHint;
     const extracted: AiListingDraftPayload = {
-      title: `${/2bhk|3bhk/i.test(notes) ? 'Spacious Flat' : 'Furnished Room'} in ${req.localityHint || req.cityHint || 'DLF Phase 4'}`.slice(0, 100),
+      title: `${/2bhk|3bhk/i.test(notes) ? 'Spacious Flat' : 'Furnished Room'}${extractedLocation ? ` in ${extractedLocation}` : ''}`.slice(0, 100),
       description: notes
         .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED_EMAIL]')
         .replace(/(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b/g, '[REDACTED_PHONE]')
@@ -143,7 +158,7 @@ export async function analyzeListingWithAi(
       roomType: /2bhk|3bhk|entire/i.test(notes) ? 'entire_flat' : 'private_room',
       furnishing: /fully/i.test(notes) ? 'fully_furnished' : 'semi_furnished',
       city: req.cityHint,
-      locality: req.localityHint,
+      locality: parsedLocation || req.localityHint,
       rentAmount: rentMatch ? Number(rentMatch[1]) : undefined,
       amenities: ['High-Speed Wi-Fi', 'Air Conditioner', 'Washing Machine', 'Covered Parking', 'Private Balcony'].filter(
         (a) => notes.toLowerCase().includes(a.split(' ')[0].toLowerCase()) || (/wifi/i.test(notes) && a.includes('Wi-Fi')) || (/\bac\b/i.test(notes) && a.includes('Air')),

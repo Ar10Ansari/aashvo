@@ -67,7 +67,7 @@ function scrubUntrustedText(raw: string | null | undefined, maxLen = 400): strin
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ')
     .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED_EMAIL]')
     .replace(/(?<![A-Za-z0-9_])(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b/g, '[REDACTED_PHONE]')
-    .replace(/\bBearer\s+[A-Za-z0-9._\-]{12,}/gi, 'Bearer [REDACTED_TOKEN]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]{12,}/gi, 'Bearer [REDACTED_TOKEN]')
     .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, '[REDACTED_DB_URL]')
     .trim();
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
@@ -83,7 +83,11 @@ function assertNoInjection(text: string | undefined, fieldName: string): void {
   }
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, toolName: string): Promise<T> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  toolName: string,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
@@ -104,7 +108,10 @@ export class McpService {
   private readonly logger = new Logger(McpService.name);
   private readonly sessions = new Map<string, McpSessionState>();
   private readonly rateBuckets = new Map<string, number[]>();
-  private readonly inquiryIdempotencyCache = new Map<string, { createdAt: number; payload: unknown }>();
+  private readonly inquiryIdempotencyCache = new Map<
+    string,
+    { createdAt: number; payload: unknown }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -240,7 +247,10 @@ export class McpService {
     }
 
     if (message.method === 'initialize') {
-      const session = this.createSession(message.params?.protocolVersion, context.caller?.id ?? null);
+      const session = this.createSession(
+        message.params?.protocolVersion,
+        context.caller?.id ?? null,
+      );
       return {
         createdSession: session,
         response: {
@@ -301,13 +311,18 @@ export class McpService {
             id: message.id,
             result: {
               isError: true,
-              content: [{ type: 'text', text: `Tool "${toolName}" is not in the AASHVO allowlist.` }],
+              content: [
+                { type: 'text', text: `Tool "${toolName}" is not in the AASHVO allowlist.` },
+              ],
             },
           },
         };
       }
 
-      if (descriptor.requiresAuth && (!context.caller || context.caller.accountStatus !== 'active')) {
+      if (
+        descriptor.requiresAuth &&
+        (!context.caller || context.caller.accountStatus !== 'active')
+      ) {
         return {
           response: {
             jsonrpc: '2.0',
@@ -327,7 +342,9 @@ export class McpService {
 
       const parsed = descriptor.schema.safeParse(rawArgs);
       if (!parsed.success) {
-        const issueSummary = parsed.error.issues.map((i) => `${i.path.join('.') || 'args'}: ${i.message}`).join('; ');
+        const issueSummary = parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'args'}: ${i.message}`)
+          .join('; ');
         return {
           response: {
             jsonrpc: '2.0',
@@ -340,7 +357,9 @@ export class McpService {
         };
       }
 
-      const actorKey = context.caller ? `user:${context.caller.id}` : `ip:${context.ipAddress ?? 'unknown'}`;
+      const actorKey = context.caller
+        ? `user:${context.caller.id}`
+        : `ip:${context.ipAddress ?? 'unknown'}`;
       try {
         this.enforceRateLimit(actorKey);
         const resultData = await withTimeout(
@@ -374,7 +393,9 @@ export class McpService {
         };
       } catch (err: unknown) {
         const messageText = err instanceof Error ? err.message : 'Tool execution failed.';
-        this.logger.warn(`MCP tool ${descriptor.name} failed: ${scrubUntrustedText(messageText, 180)}`);
+        this.logger.warn(
+          `MCP tool ${descriptor.name} failed: ${scrubUntrustedText(messageText, 180)}`,
+        );
         await this.audit.record({
           actorId: context.caller?.id ?? null,
           actorRole: context.caller?.role ?? 'anonymous',
@@ -797,9 +818,7 @@ export class McpService {
             select: { id: true },
           });
           if (duplicate) {
-            throw new BadRequestException(
-              'You already have a pending inquiry for this property.',
-            );
+            throw new BadRequestException('You already have a pending inquiry for this property.');
           }
         } else if (args.targetFlatmateId) {
           const fm = await this.prisma.flatmateProfile.findFirst({
@@ -814,7 +833,11 @@ export class McpService {
           targetLabel = `${fm.profile.fullName} (${fm.city})`;
 
           const duplicate = await this.prisma.interestRequest.findFirst({
-            where: { senderId: caller.id, targetFlatmateId: args.targetFlatmateId, status: 'pending' },
+            where: {
+              senderId: caller.id,
+              targetFlatmateId: args.targetFlatmateId,
+              status: 'pending',
+            },
             select: { id: true },
           });
           if (duplicate) {
@@ -860,9 +883,7 @@ export class McpService {
         const caller = context.caller!;
         assertNoInjection(args.message, 'message');
 
-        const idemKey = args.idempotencyKey
-          ? `${caller.id}:${args.idempotencyKey}`
-          : undefined;
+        const idemKey = args.idempotencyKey ? `${caller.id}:${args.idempotencyKey}` : undefined;
         if (idemKey) {
           const cached = this.inquiryIdempotencyCache.get(idemKey);
           if (cached && Date.now() - cached.createdAt < IDEMPOTENCY_TTL_MS) {
@@ -875,10 +896,15 @@ export class McpService {
           select: { fullName: true, email: true, phoneNumber: true },
         });
         if (!profile) {
-          throw new BadRequestException('User profile record is required before sending inquiries.');
+          throw new BadRequestException(
+            'User profile record is required before sending inquiries.',
+          );
         }
 
-        const resolvedPhone = (args.senderPhone ?? profile.phoneNumber ?? '').replace(/[\s\-()]/g, '');
+        const resolvedPhone = (args.senderPhone ?? profile.phoneNumber ?? '').replace(
+          /[\s\-()]/g,
+          '',
+        );
         if (!/^\+?[1-9]\d{9,14}$/.test(resolvedPhone)) {
           throw new BadRequestException(
             'A valid contact phone number is required to submit an inquiry (verify your phone in My Profile or provide senderPhone).',
@@ -915,7 +941,10 @@ export class McpService {
             if (!oldest) break;
             this.inquiryIdempotencyCache.delete(oldest);
           }
-          this.inquiryIdempotencyCache.set(idemKey, { createdAt: Date.now(), payload: resultPayload });
+          this.inquiryIdempotencyCache.set(idemKey, {
+            createdAt: Date.now(),
+            payload: resultPayload,
+          });
         }
 
         return resultPayload;
