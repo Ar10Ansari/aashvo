@@ -18,7 +18,9 @@ class VisitService {
    * Fetches visits for the authenticated user, optionally scoped to visitor or host role.
    */
   async getMyVisits(role?: 'visitor' | 'host'): Promise<PropertyVisitItem[]> {
-    const query = role ? `?role=${encodeURIComponent(role)}` : '';
+    const roleFilter =
+      role === 'visitor' ? 'as_visitor' : role === 'host' ? 'as_host' : undefined;
+    const query = roleFilter ? `?roleFilter=${encodeURIComponent(roleFilter)}` : '';
     return apiClient.get<PropertyVisitItem[]>(`/visits${query}`);
   }
 
@@ -43,7 +45,7 @@ class VisitService {
     reason?: string,
   ): Promise<PropertyVisitItem> {
     const payload: RescheduleVisitInput = { rescheduledAt, reason };
-    return apiClient.patch<PropertyVisitItem>(`/visits/${encodeURIComponent(visitId)}/reschedule`, payload);
+    return apiClient.post<PropertyVisitItem>(`/visits/${encodeURIComponent(visitId)}/reschedule`, payload);
   }
 }
 

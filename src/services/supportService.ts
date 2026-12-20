@@ -1137,7 +1137,7 @@ export function mapBackendTicketToApp(row: any): SupportTicket {
     description: row.description,
     referenceListingId: row.referenceListingId || row.reference_listing_id,
     referenceUserId: row.referenceUserId || row.reference_user_id,
-    priority: row.priority || 'normal',
+    priority: row.priority || 'medium',
     status: row.status || 'open',
     assignedTo: row.assignedTo || row.assigned_to,
     assignedName: row.assignedName || row.assigned_name,
@@ -1150,6 +1150,7 @@ export function mapBackendTicketToApp(row: any): SupportTicket {
           senderRole: m.senderRole || m.sender_role || 'user',
           senderName: m.senderName || m.sender_name || 'User',
           message: m.message,
+          isInternal: Boolean(m.isInternal ?? m.is_internal ?? false),
           createdAt: m.createdAt || m.created_at,
         }))
       : [],
@@ -1161,6 +1162,28 @@ export function mapBackendTicketToApp(row: any): SupportTicket {
   };
 }
 
+export function mapBackendSafetyReportToApp(row: any): SafetyReport {
+  const mapped: SafetyReport = {
+    id: row.id,
+    reporterId: row.reporterId || undefined,
+    reporterEmail: row.reporterEmail || undefined,
+    targetType: row.targetType,
+    targetId: row.targetId || row.id,
+    targetTitle: row.targetTitle || '',
+    reasonCode: row.reasonCode,
+    reasonLabel: getReportPriorityAndLabel(row.reasonCode).label,
+    details: row.details || '',
+    evidenceUrl: row.evidenceUrl || undefined,
+    priority: row.priority || 'high',
+    status: row.status || 'pending',
+    adminNotes: row.adminNotes || undefined,
+    createdAt: row.createdAt,
+    reviewedAt: row.reviewedAt || undefined,
+    reviewedBy: row.reviewedBy || undefined,
+  };
+  return mapped;
+}
+
 export async function createSupportTicketInBackend(dto: {
   category: TicketCategory;
   subject: string;
@@ -1168,6 +1191,7 @@ export async function createSupportTicketInBackend(dto: {
   referenceListingId?: string;
   referenceUserId?: string;
   priority?: TicketPriority;
+  attachments?: string[];
 }): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
   try {
     const res = await apiClient.post<any>('/support/tickets', dto);
@@ -1179,15 +1203,35 @@ export async function createSupportTicketInBackend(dto: {
 }
 
 export async function createGuestSupportTicketInBackend(dto: {
-  guestEmail: string;
-  guestName: string;
+  userEmail?: string;
+  userName?: string;
+  userPhone?: string;
+  guestEmail?: string;
+  guestName?: string;
   guestPhone?: string;
   category: TicketCategory;
   subject: string;
   description: string;
+  referenceListingId?: string;
+  attachments?: string[];
+  turnstileToken?: string | null;
 }): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
   try {
-    const res = await apiClient.post<any>('/support/tickets/guest', dto);
+    const payload = {
+      userEmail: (dto.userEmail || dto.guestEmail || '').trim().toLowerCase(),
+      userName: (dto.userName || dto.guestName || '').trim(),
+      ...(dto.userPhone || dto.guestPhone ? { userPhone: (dto.userPhone || dto.guestPhone)!.trim() } : {}),
+      category: dto.category,
+      subject: dto.subject.trim(),
+      description: dto.description.trim(),
+      ...(dto.referenceListingId ? { referenceListingId: dto.referenceListingId } : {}),
+      ...(dto.attachments && dto.attachments.length > 0 ? { attachments: dto.attachments } : {}),
+    };
+    const res = dto.turnstileToken
+      ? await apiClient.post<any>('/support/tickets/guest', payload, {
+          headers: { 'x-cf-turnstile-response': dto.turnstileToken },
+        })
+      : await apiClient.post<any>('/support/tickets/guest', payload);
     return { success: true, ticket: mapBackendTicketToApp(res) };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to submit guest support ticket';
@@ -1209,6 +1253,64 @@ export async function fetchMySupportTicketsFromBackend(): Promise<{
   }
 }
 
+export async function fetchAllSupportTicketsForAdminFromBackend(): Promise<{
+  success: boolean;
+  tickets: SupportTicket[];
+  error?: string;
+}> {
+  try {
+    const res = await apiClient.get<any[]>('/support/tickets/admin');
+    return { success: true, tickets: (res || []).map(mapBackendTicketToApp) };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch admin tickets';
+    return { success: false, tickets: [], error: message };
+  }
+}
+
+export async function lookupGuestSupportTicketFromBackend(
+  ticketNumber: string,
+  email: string
+): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
+  try {
+    const params = new URLSearchParams({
+      ticketNumber: ticketNumber.trim().toUpperCase(),
+      email: email.trim().toLowerCase(),
+    });
+    const res = await apiClient.get<any>(`/support/tickets/guest-lookup?${params.toString()}`);
+    return { success: true, ticket: mapBackendTicketToApp(res) };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'No matching support ticket found';
+    return { success: false, error: message };
+  }
+}
+
+export async function addGuestTicketReplyInBackend(dto: {
+  ticketNumber: string;
+  userEmail: string;
+  senderName?: string;
+  message: string;
+}): Promise<{ success: boolean; message?: TicketMessage; error?: string }> {
+  try {
+    const res = await apiClient.post<any>('/support/tickets/guest-reply', dto);
+    return {
+      success: true,
+      message: {
+        id: res.id,
+        ticketId: res.ticketId,
+        senderId: res.senderId ?? undefined,
+        senderName: res.senderName,
+        senderRole: res.senderRole,
+        message: res.message,
+        isInternal: false,
+        createdAt: res.createdAt,
+      },
+    };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to send guest reply';
+    return { success: false, error: message };
+  }
+}
+
 export async function getSupportTicketByIdFromBackend(
   ticketId: string
 ): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
@@ -1227,7 +1329,19 @@ export async function addTicketMessageInBackend(
 ): Promise<{ success: boolean; message?: TicketMessage; error?: string }> {
   try {
     const res = await apiClient.post<any>(`/support/tickets/${ticketId}/messages`, { message });
-    return { success: true, message: res };
+    return {
+      success: true,
+      message: {
+        id: res.id,
+        ticketId: res.ticketId,
+        senderId: res.senderId ?? undefined,
+        senderName: res.senderName,
+        senderRole: res.senderRole,
+        message: res.message,
+        isInternal: false,
+        createdAt: res.createdAt,
+      },
+    };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to post ticket message';
     return { success: false, error: msg };
@@ -1236,14 +1350,74 @@ export async function addTicketMessageInBackend(
 
 export async function updateTicketStatusInBackend(
   ticketId: string,
-  status: TicketStatus,
-  assignedTo?: string
+  status?: TicketStatus,
+  assignedTo?: string,
+  priority?: TicketPriority
 ): Promise<{ success: boolean; ticket?: SupportTicket; error?: string }> {
   try {
-    const res = await apiClient.patch<any>(`/support/tickets/${ticketId}/status`, { status, assignedTo });
+    const payload: Record<string, unknown> = {};
+    if (status) payload.status = status;
+    if (assignedTo) payload.assignedTo = assignedTo;
+    if (priority) payload.priority = priority;
+    const res = await apiClient.patch<any>(`/support/tickets/${ticketId}/status`, payload);
     return { success: true, ticket: mapBackendTicketToApp(res) };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to update ticket status';
     return { success: false, error: msg };
+  }
+}
+
+export async function fetchSafetyReportsForAdminFromBackend(): Promise<{
+  success: boolean;
+  reports: SafetyReport[];
+  error?: string;
+}> {
+  try {
+    const res = await apiClient.get<any[]>('/support/reports');
+    return { success: true, reports: (res || []).map(mapBackendSafetyReportToApp) };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to fetch safety reports';
+    return { success: false, reports: [], error: message };
+  }
+}
+
+export async function resolveSafetyReportInBackend(params: {
+  reportId: string;
+  status: 'resolved' | 'dismissed' | 'investigating' | 'pending';
+  adminNotes?: string;
+}): Promise<{ success: boolean; report?: SafetyReport; error?: string }> {
+  try {
+    const res = await apiClient.patch<any>(
+      `/support/reports/${encodeURIComponent(params.reportId)}/status`,
+      {
+        status: params.status,
+        ...(params.adminNotes ? { adminNotes: params.adminNotes } : {}),
+      },
+    );
+    return { success: true, report: mapBackendSafetyReportToApp(res) };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to resolve safety report';
+    return { success: false, error: message };
+  }
+}
+
+export async function submitSafetyReportToBackend(reportData: {
+  targetType: 'listing' | 'flatmate' | 'user';
+  targetId: string;
+  targetTitle?: string;
+  reasonCode: string;
+  details: string;
+  reporterEmail?: string;
+  reporterName?: string;
+}): Promise<{ success: boolean; reportId?: string; error?: string }> {
+  try {
+    const res = await apiClient.post<{ success: boolean; id: string; message: string }>(
+      '/support/tickets/reports',
+      reportData,
+    );
+    return { success: true, reportId: res.id };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to submit safety report';
+    return { success: false, error: message };
   }
 }

@@ -90,7 +90,7 @@ class MarketplaceProfileService {
    */
   async getMyMarketplaceProfiles(): Promise<MarketplaceProfileView[]> {
     try {
-      const res = await apiClient.get<MarketplaceProfileView[]>('/api/v1/profiles/marketplace');
+      const res = await apiClient.get<MarketplaceProfileView[]>('/profiles/marketplace');
       if (Array.isArray(res) && res.length > 0) {
         this.localProfiles = res;
         this.saveToStorage();
@@ -111,7 +111,7 @@ class MarketplaceProfileService {
     metadata?: Record<string, any>,
   ): Promise<MarketplaceProfileView> {
     try {
-      const res = await apiClient.post<MarketplaceProfileView>('/api/v1/profiles/marketplace', {
+      const res = await apiClient.post<MarketplaceProfileView>('/profiles/marketplace', {
         profileType,
         displayName,
         metadata,
@@ -158,7 +158,7 @@ class MarketplaceProfileService {
   ): Promise<MarketplaceProfileView> {
     try {
       const res = await apiClient.post<MarketplaceProfileView>(
-        '/api/v1/profiles/marketplace/switch',
+        '/profiles/marketplace/switch',
         { profileType },
       );
       if (res && res.id) {
@@ -202,7 +202,7 @@ class MarketplaceProfileService {
       const res = await apiClient.post<{
         marketplaceProfile: MarketplaceProfileView;
         completion: ProfileCompletionBreakdown;
-      }>('/api/v1/profiles/onboarding', data);
+      }>('/profiles/onboarding', data);
 
       if (res && res.marketplaceProfile) {
         await this.getMyMarketplaceProfiles();
@@ -249,7 +249,7 @@ class MarketplaceProfileService {
    */
   async getProfileCompletion(): Promise<ProfileCompletionBreakdown> {
     try {
-      const res = await apiClient.get<ProfileCompletionBreakdown>('/api/v1/profiles/completion');
+      const res = await apiClient.get<ProfileCompletionBreakdown>('/profiles/completion');
       if (res && typeof res.totalPercent === 'number') {
         return res;
       }
@@ -265,7 +265,7 @@ class MarketplaceProfileService {
    */
   async publishProfile(): Promise<ProfileCompletionBreakdown> {
     try {
-      const res = await apiClient.post<ProfileCompletionBreakdown>('/api/v1/profiles/publish', {});
+      const res = await apiClient.post<ProfileCompletionBreakdown>('/profiles/publish', {});
       if (res) {
         const seeker = this.localProfiles.find((p) => p.profileType === 'flatmate_seeker');
         if (seeker) seeker.status = 'active';
@@ -289,7 +289,7 @@ class MarketplaceProfileService {
    */
   async pauseProfile(): Promise<ProfileCompletionBreakdown> {
     try {
-      const res = await apiClient.post<ProfileCompletionBreakdown>('/api/v1/profiles/pause', {});
+      const res = await apiClient.post<ProfileCompletionBreakdown>('/profiles/pause', {});
       if (res) {
         const seeker = this.localProfiles.find((p) => p.profileType === 'flatmate_seeker');
         if (seeker) seeker.status = 'paused';

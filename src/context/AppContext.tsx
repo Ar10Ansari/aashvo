@@ -20,6 +20,16 @@ import {
   getReportPriorityAndLabel,
   isDuplicateReport,
   dispatchSupportNotification,
+  createSupportTicketInBackend,
+  createGuestSupportTicketInBackend,
+  addTicketMessageInBackend,
+  addGuestTicketReplyInBackend,
+  updateTicketStatusInBackend,
+  fetchMySupportTicketsFromBackend,
+  fetchAllSupportTicketsForAdminFromBackend,
+  fetchSafetyReportsForAdminFromBackend,
+  resolveSafetyReportInBackend,
+  submitSafetyReportToBackend,
   createSupportTicketInSupabase,
   createSafetyReportInSupabase,
   fetchSupportTicketsFromSupabase,
@@ -31,20 +41,23 @@ import {
   fetchSafetyReportsForAdminFromSupabase,
   resolveSafetyReportInSupabase,
 } from '../services/supportService';
+import { uploadSupportAttachment } from '../services/storageService';
 import {
   supabase,
   isLiveBackendConfigured,
-  mapSupabasePropertyToApp,
-  mapSupabaseFlatmateToApp,
 } from '../services/supabase';
-import { apiClient } from '../services/apiClient';
 import {
+  fetchPropertiesFromBackend,
+  fetchMyPropertiesFromBackend,
+  fetchAllPropertiesForAdminFromBackend,
+  fetchFlatmatesFromBackend,
+  createPropertyInBackend,
+  updatePropertyInBackend,
+  moderatePropertyInBackend,
+  sendInquiryToBackend,
   fetchPropertiesFromSupabase,
   fetchAllPropertiesForAdminFromSupabase,
   fetchFlatmatesFromSupabase,
-  createPropertyInSupabase,
-  updateListingStatusInSupabase,
-  submitInquiryInSupabase,
 } from '../services/marketplaceService';
 import {
   sanitizeStoredUser,
@@ -54,7 +67,9 @@ import {
 import {
   ensureUserProfileExists,
   parseOAuthErrorFromUrl,
+  signOutWithBackend,
 } from '../services/authService';
+import { apiClient } from '../services/apiClient';
 import { marketplaceProfileService } from '../services/marketplaceProfileService';
 import type {
   MarketplaceProfileType,
@@ -99,6 +114,15 @@ interface AppContextType {
   setIsCalculatorOpen: (open: boolean) => void;
   isSavedOpen: boolean;
   setIsSavedOpen: (open: boolean) => void;
+  comparedPropertyIds: string[];
+  toggleCompareProperty: (propertyId: string) => void;
+  clearCompareProperties: () => void;
+  isCompareModalOpen: boolean;
+  setIsCompareModalOpen: (open: boolean) => void;
+  isLegalModalOpen: boolean;
+  setIsLegalModalOpen: (open: boolean) => void;
+  legalModalTab: 'privacy' | 'terms' | 'safety';
+  openLegalModal: (tab?: 'privacy' | 'terms' | 'safety') => void;
   // Marketplace Profiles & Progressive Onboarding
   marketplaceProfiles: MarketplaceProfileView[];
   activeMarketplaceProfile: MarketplaceProfileView | null;
@@ -135,6 +159,7 @@ interface AppContextType {
   createSupportTicket: (
     ticket: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
       priority?: TicketPriority;
+      turnstileToken?: string | null;
     },
     initialMessage?: string
   ) => Promise<SupportTicket>;
@@ -148,8 +173,11 @@ interface AppContextType {
   updateTicketStatus: (ticketId: string, newStatus: TicketStatus, adminNotes?: string) => Promise<boolean>;
   updateTicketPriority: (ticketId: string, newPriority: TicketPriority) => Promise<boolean>;
   assignTicket: (ticketId: string, adminId: string, adminName: string) => Promise<boolean>;
-  updatePropertyStatus: (id: string, status: ListingStatus) => void;
-  addProperty: (property: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>) => Promise<boolean>;
+  updatePropertyStatus: (id: string, status: ListingStatus, options?: { skipBackendSync?: boolean }) => void;
+  addProperty: (
+    property: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>,
+    options?: { asDraft?: boolean }
+  ) => Promise<boolean>;
   connectRequests: ConnectRequest[];
   submitConnectRequest: (req: Omit<ConnectRequest, 'id' | 'createdAt'>) => Promise<{ success: boolean; error?: string }>;
   isLoadingData: boolean;
@@ -195,6 +223,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [myActivityInitialTab, setMyActivityInitialTab] = useState<'visits' | 'agreements' | 'checklists' | 'verifications'>('visits');
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
+  const [comparedPropertyIds, setComparedPropertyIds] = useState<string[]>([]);
+  const [isCompareModalOpen, setIsCompareModalOpen] = useState<boolean>(false);
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
+  const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'safety'>('privacy');
   const [toast, setToast] = useState<string | null>(null);
 
   // Marketplace Profiles & Onboarding State
@@ -271,6 +303,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createSupportTicket = async (
     ticketData: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
       priority?: TicketPriority;
+      turnstileToken?: string | null;
     },
     initialMessage?: string
   ): Promise<SupportTicket> => {
@@ -316,7 +349,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ],
     };
 
-    if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
+    // 1. Authoritative NestJS REST endpoint (including media attachment upload when signed in)
+    if (!currentUser?.isDemo) {
+      try {
+        const uploadedAttachmentUrls: string[] = [];
+        if (ticketData.attachments && ticketData.attachments.length > 0 && currentUser) {
+          for (const attachment of ticketData.attachments) {
+            if (attachment.url?.startsWith('data:')) {
+              const resp = await fetch(attachment.url);
+              const blob = await resp.blob();
+              const uploaded = await uploadSupportAttachment(
+                blob,
+                currentUser.id,
+                attachment.name,
+                attachment.type,
+              );
+              if (!uploaded.success) {
+                throw new Error(uploaded.error || `Failed to upload ${attachment.name}`);
+              }
+              if (uploaded.publicUrl) {
+                uploadedAttachmentUrls.push(uploaded.publicUrl);
+              } else if (uploaded.path) {
+                uploadedAttachmentUrls.push(`https://assets.aashvo.in/${uploaded.path}`);
+              }
+            } else if (attachment.url?.startsWith('http')) {
+              uploadedAttachmentUrls.push(attachment.url);
+            }
+          }
+        }
+
+        const isGuest = !currentUser;
+        const backendResult = isGuest
+          ? await createGuestSupportTicketInBackend({
+              userEmail: ticketData.userEmail,
+              userName: ticketData.userName,
+              userPhone: ticketData.userPhone,
+              category: ticketData.category,
+              subject: ticketData.subject,
+              description: ticketData.description,
+              referenceListingId: ticketData.referenceListingId,
+              attachments: uploadedAttachmentUrls,
+              turnstileToken: ticketData.turnstileToken,
+            })
+          : await createSupportTicketInBackend({
+              category: ticketData.category,
+              subject: ticketData.subject,
+              description: ticketData.description,
+              priority,
+              referenceListingId: ticketData.referenceListingId,
+              referenceUserId: ticketData.referenceUserId,
+              attachments: uploadedAttachmentUrls,
+            });
+
+        if (backendResult.success && backendResult.ticket) {
+          setSupportTickets(prev => [backendResult.ticket!, ...prev]);
+          dispatchSupportNotification('ticket_created', {
+            ticketNumber: backendResult.ticket.ticketNumber,
+            recipientEmail: backendResult.ticket.userEmail,
+            subject: backendResult.ticket.subject,
+          });
+          showToast(`Support ticket ${backendResult.ticket.ticketNumber} created! Our team will respond shortly.`);
+          return backendResult.ticket;
+        }
+
+        if (import.meta.env.PROD || apiClient.getAccessToken()) {
+          throw new Error(backendResult.error || 'Support ticket could not be persisted.');
+        }
+      } catch (err) {
+        if (import.meta.env.PROD || apiClient.getAccessToken()) {
+          throw err instanceof Error ? err : new Error('Support ticket could not be persisted.');
+        }
+      }
+    }
+
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
       const result = await createSupportTicketInSupabase({ ...ticketData, priority }, initialMessage);
       if (!result.success || !result.ticket) {
         throw new Error(result.error || 'Support ticket could not be persisted.');
@@ -329,6 +435,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       showToast(`Support ticket ${result.ticket.ticketNumber} created! Our team will respond shortly.`);
       return result.ticket;
+    }
+
+    if (import.meta.env.PROD) {
+      throw new Error('Live backend is unavailable. Cannot submit support ticket in production.');
     }
 
     setSupportTickets(prev => [newTicket, ...prev]);
@@ -355,7 +465,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const senderId = currentUser?.isDemo ? undefined : currentUser?.id;
     const targetTicket = supportTickets.find(t => t.id === ticketId);
 
-    if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
+    // 1. Authoritative NestJS REST endpoint (authenticated reply or verified guest reply)
+    if (!currentUser?.isDemo && (apiClient.getAccessToken() || (guestContext?.ticketNumber && guestContext?.userEmail))) {
+      const isGuestReply = !apiClient.getAccessToken() && Boolean(guestContext?.ticketNumber && guestContext?.userEmail);
+      const backendRes = isGuestReply
+        ? await addGuestTicketReplyInBackend({
+            ticketNumber: guestContext!.ticketNumber!,
+            userEmail: guestContext!.userEmail!,
+            senderName,
+            message,
+          })
+        : await addTicketMessageInBackend(ticketId, message);
+
+      if (backendRes.success && backendRes.message) {
+        setSupportTickets(prev =>
+          prev.map(ticket => {
+            if (ticket.id !== ticketId) return ticket;
+            const nextStatus = senderRole === 'user' && ticket.status === 'awaiting_user' ? 'in_review' : ticket.status;
+            return {
+              ...ticket,
+              status: nextStatus,
+              updatedAt: now,
+              messages: [...ticket.messages, backendRes.message!],
+            };
+          })
+        );
+        showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
+        return true;
+      }
+
+      if (apiClient.getAccessToken() || import.meta.env.PROD) {
+        showToast(`Failed to send reply: ${backendRes.error || 'Please try again.'}`);
+        return false;
+      }
+    }
+
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
       const res = await addTicketMessageInSupabase({
         ticketId,
         ticketNumber: guestContext?.ticketNumber || targetTicket?.ticketNumber,
@@ -391,6 +536,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
       return true;
+    }
+
+    if (import.meta.env.PROD) {
+      showToast('Live backend unavailable. Cannot post reply in production.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -468,7 +618,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const adminName = currentUser?.name || 'Aashvo Safety Admin';
     const adminId = currentUser?.id;
 
-    if (isLiveBackendConfigured && supabase) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, newStatus);
+      if (!backendRes.success) {
+        showToast(`Ticket status update failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase) {
       if (!adminId) {
         showToast('Authentication required to update ticket status.');
         return false;
@@ -485,6 +641,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Ticket status update failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update ticket status.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -535,7 +694,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!ticket) return false;
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, undefined, undefined, newPriority);
+      if (!backendRes.success) {
+        showToast(`Priority update failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await updateTicketPriorityInSupabase({
         ticketId,
         oldPriority: ticket.priority,
@@ -547,6 +712,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Priority update failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update ticket priority.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -585,7 +753,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!ticket) return false;
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await updateTicketStatusInBackend(ticketId, undefined, adminId);
+      if (!backendRes.success) {
+        showToast(`Ticket assignment failed: ${backendRes.error || 'Server rejected change'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await assignTicketInSupabase({
         ticketId,
         oldAssigneeName: ticket.assignedName,
@@ -598,6 +772,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Ticket assignment failed: ${res.error || 'Server rejected change'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to assign support ticket.');
+      return false;
     }
 
     setSupportTickets(prev =>
@@ -652,6 +829,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString(),
     };
 
+    // 1. Authoritative NestJS REST endpoint
+    if (!currentUser?.isDemo) {
+      try {
+        const backendResult = await submitSafetyReportToBackend({
+          targetType: reportData.targetType,
+          targetId: reportData.targetId,
+          targetTitle: reportData.targetTitle,
+          reasonCode: reportData.reasonCode,
+          details: reportData.details,
+          reporterEmail: reportData.reporterEmail,
+          reporterName: reportData.reporterName,
+        });
+
+        if (backendResult.success) {
+          const persistedReport = { ...newReport, id: backendResult.reportId || reportId };
+          setSafetyReports(prev => [persistedReport, ...prev]);
+          if (reportData.targetType === 'listing') {
+            submitReport(reportData.targetId, reportData.targetTitle, label, reportData.details);
+          }
+          return {
+            success: true,
+            reportId: backendResult.reportId || reportId,
+            message: 'Report received and queued for investigation. Thank you for keeping Aashvo safe.',
+          };
+        }
+      } catch {
+        // continue to Supabase fallback
+      }
+    }
+
     if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
       const result = await createSafetyReportInSupabase(reportData);
       if (!result.success) {
@@ -701,7 +908,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const now = new Date().toISOString();
-    if (isLiveBackendConfigured && supabase && currentUser) {
+    if (apiClient.getAccessToken()) {
+      const backendRes = await resolveSafetyReportInBackend({
+        reportId,
+        status: action,
+        adminNotes,
+      });
+      if (!backendRes.success) {
+        showToast(`Failed to update report: ${backendRes.error || 'Server rejected update'}`);
+        return false;
+      }
+    } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
       const res = await resolveSafetyReportInSupabase({
         reportId,
         status: action,
@@ -712,6 +929,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(`Failed to update report: ${res.error || 'Server rejected update'}`);
         return false;
       }
+    } else if (import.meta.env.PROD) {
+      showToast('Authentication required to update safety report.');
+      return false;
     }
 
     setSafetyReports(prev =>
@@ -790,48 +1010,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setDataLoadError(null);
 
     try {
-      if (isLiveBackendConfigured && supabase) {
-        const [propRes, flatmateRes] = await Promise.all([
-          fetchPropertiesFromSupabase(),
-          fetchFlatmatesFromSupabase(),
-        ]);
+      // 1. Fetch live properties and flatmates from NestJS REST API
+      const [propRes, flatmateRes] = await Promise.all([
+        fetchPropertiesFromBackend().catch(() => ({ success: false, properties: [] as Property[] })),
+        fetchFlatmatesFromBackend().catch(() => ({ success: false, flatmates: [] as Flatmate[] })),
+      ]);
 
-        const errors: string[] = [];
-        if (propRes.success) {
-          setProperties(propRes.properties || []);
-        } else {
-          setProperties([]);
-          errors.push(propRes.error || 'Could not load property listings.');
+      let loadedProps: Property[] = [];
+      if (propRes.success && propRes.properties) {
+        loadedProps = propRes.properties;
+      } else if (isLiveBackendConfigured && supabase) {
+        const fallback = await fetchPropertiesFromSupabase().catch(() => ({ success: false, properties: [] as Property[] }));
+        if (fallback.success && fallback.properties) {
+          loadedProps = fallback.properties;
         }
+      }
 
-        if (flatmateRes.success) {
-          setFlatmates(flatmateRes.flatmates || []);
-        } else {
-          setFlatmates([]);
-          errors.push(flatmateRes.error || 'Could not load flatmate profiles.');
-        }
-
-        if (errors.length > 0) {
-          setDataLoadError(errors.join(' '));
-        }
-      } else {
-        // Query Render REST API when Supabase client is not directly configured
+      // If user is authenticated, also load their owned listings (including pending review & drafts)
+      if (currentUser) {
         try {
-          const [propRes, flatmateRes] = await Promise.all([
-            apiClient.get<{ items: any[] }>('/properties').catch(() => ({ items: [] })),
-            apiClient.get<{ items: any[] }>('/flatmates').catch(() => ({ items: [] })),
-          ]);
-          setProperties(Array.isArray(propRes?.items) ? propRes.items.map(mapSupabasePropertyToApp) : []);
-          setFlatmates(Array.isArray(flatmateRes?.items) ? flatmateRes.items.map(mapSupabaseFlatmateToApp) : []);
-          setDataLoadError(null);
+          const myPropsRes = await fetchMyPropertiesFromBackend();
+          if (myPropsRes.success && myPropsRes.properties && myPropsRes.properties.length > 0) {
+            const existingIds = new Set(loadedProps.map(p => p.id));
+            const myNewProps = myPropsRes.properties.filter(p => !existingIds.has(p.id));
+            loadedProps = [...myNewProps, ...loadedProps];
+          }
         } catch {
-          setProperties([]);
-          setFlatmates([]);
+          // Non-blocking if /properties/mine is not available
+        }
+      }
+
+      setProperties(loadedProps);
+
+      if (flatmateRes.success && flatmateRes.flatmates) {
+        setFlatmates(flatmateRes.flatmates);
+      } else if (isLiveBackendConfigured && supabase) {
+        const fallbackFlat = await fetchFlatmatesFromSupabase().catch(() => ({ success: false, flatmates: [] as Flatmate[] }));
+        if (fallbackFlat.success && fallbackFlat.flatmates) {
+          setFlatmates(fallbackFlat.flatmates);
         }
       }
     } catch (err) {
-      setProperties([]);
-      setFlatmates([]);
       setDataLoadError(err instanceof Error ? err.message : 'Unable to connect to marketplace services.');
     } finally {
       setIsLoadingData(false);
@@ -847,34 +1066,103 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     loadPublicMarketplaceData();
   }, []);
 
-  // Hydrate user support tickets, or full admin moderation queues when verified staff signs in
+  // Hydrate authenticated user session from backend on mount/refresh
   useEffect(() => {
-    if (!isLiveBackendConfigured || !supabase || !currentUser || currentUser.isDemo) return;
-
-    if (isTrustedAdminSession(currentUser)) {
-      Promise.all([
-        fetchAllSupportTicketsForAdminFromSupabase(),
-        fetchSafetyReportsForAdminFromSupabase(),
-        fetchAllPropertiesForAdminFromSupabase(),
-      ])
-        .then(([ticketsRes, reportsRes, adminPropsRes]) => {
-          if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
-          if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
-          if (adminPropsRes.success) setProperties(adminPropsRes.properties || []);
+    if (apiClient.getAccessToken()) {
+      apiClient.get<{
+        id: string;
+        email: string;
+        fullName?: string;
+        role?: string;
+        emailVerified?: boolean;
+        phoneVerified?: boolean;
+        accountStatus?: string;
+      }>('/profiles/me')
+        .then((profile) => {
+          if (profile && profile.id) {
+            const restoredUser: User = {
+              id: profile.id,
+              name: profile.fullName || profile.email.split('@')[0],
+              email: profile.email,
+              role: (profile.role as User['role']) || 'renter',
+              emailVerified: profile.emailVerified ?? false,
+              phoneVerified: profile.phoneVerified ?? false,
+              accountStatus: profile.accountStatus === 'active' ? 'active' : 'suspended',
+              authProvider: 'email',
+            };
+            setCurrentUser(restoredUser);
+            localStorage.setItem('aashvo_current_user', JSON.stringify(restoredUser));
+          }
         })
-        .catch(err => {
-          console.warn('[Supabase Admin Hydration Notice]', err);
+        .catch(() => {
+          // Token expired, clear invalid session
+          apiClient.setAccessToken(null);
+          setCurrentUser(null);
+          localStorage.removeItem('aashvo_current_user');
+        });
+    }
+  }, []);
+
+  // Hydrate user support tickets, or full admin moderation queues via authoritative NestJS backend
+  useEffect(() => {
+    if (!currentUser || currentUser.isDemo) return;
+
+    if (apiClient.getAccessToken()) {
+      if (isTrustedAdminSession(currentUser)) {
+        Promise.all([
+          fetchAllSupportTicketsForAdminFromBackend(),
+          fetchSafetyReportsForAdminFromBackend(),
+          fetchAllPropertiesForAdminFromBackend(),
+        ])
+          .then(([ticketsRes, reportsRes, adminPropsRes]) => {
+            if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
+            if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
+            if (adminPropsRes.success && adminPropsRes.properties) {
+              setProperties(adminPropsRes.properties);
+            }
+          })
+          .catch((err) => {
+            console.warn('[API Admin Hydration Notice]', err);
+          });
+        return;
+      }
+
+      fetchMySupportTicketsFromBackend()
+        .then((res) => {
+          if (res.success) setSupportTickets(res.tickets || []);
+        })
+        .catch((err) => {
+          console.warn('[API Support Hydration Notice]', err);
         });
       return;
     }
 
-    fetchSupportTicketsFromSupabase(currentUser.email, currentUser.id)
-      .then(res => {
-        if (res.success) setSupportTickets(res.tickets || []);
-      })
-      .catch(err => {
-        console.warn('[Supabase Support Hydration Notice]', err);
-      });
+    if (!import.meta.env.PROD && isLiveBackendConfigured && supabase) {
+      if (isTrustedAdminSession(currentUser)) {
+        Promise.all([
+          fetchAllSupportTicketsForAdminFromSupabase(),
+          fetchSafetyReportsForAdminFromSupabase(),
+          fetchAllPropertiesForAdminFromSupabase(),
+        ])
+          .then(([ticketsRes, reportsRes, adminPropsRes]) => {
+            if (ticketsRes.success) setSupportTickets(ticketsRes.tickets || []);
+            if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
+            if (adminPropsRes.success) setProperties(adminPropsRes.properties || []);
+          })
+          .catch(err => {
+            console.warn('[Supabase Admin Hydration Notice]', err);
+          });
+        return;
+      }
+
+      fetchSupportTicketsFromSupabase(currentUser.email, currentUser.id)
+        .then(res => {
+          if (res.success) setSupportTickets(res.tickets || []);
+        })
+        .catch(err => {
+          console.warn('[Supabase Support Hydration Notice]', err);
+        });
+    }
   }, [currentUser]);
 
   // Check for URL OAuth callbacks/errors and password recovery hashes on mount
@@ -945,6 +1233,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isLiveBackendConfigured && supabase) {
       supabase.auth.signOut().catch(() => {});
     }
+    signOutWithBackend().catch(() => {});
+    apiClient.setAccessToken(null);
     setCurrentUser(null);
     localStorage.removeItem('aashvo_current_user');
     showToast('Signed out successfully');
@@ -977,7 +1267,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Report marked as resolved by safety team.');
   };
 
-  const updatePropertyStatus = (id: string, status: ListingStatus) => {
+  const updatePropertyStatus = (
+    id: string,
+    status: ListingStatus,
+    options?: { skipBackendSync?: boolean },
+  ) => {
     const authCheck = canPerformAdminAction(currentUser, 'update_property_status');
     if (!authCheck.allowed) {
       showToast(`Unauthorized: ${authCheck.reason}`);
@@ -991,12 +1285,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prev.map(p => (p.id === id ? { ...p, status, lastVerifiedDate: new Date().toISOString() } : p))
     );
 
-    if (isLiveBackendConfigured && supabase) {
-      updateListingStatusInSupabase(id, status).then(res => {
+    if (options?.skipBackendSync) {
+      return;
+    }
+
+    const syncPromise =
+      status === 'active' || status === 'paused' || status === 'rejected'
+        ? moderatePropertyInBackend(id, status)
+        : updatePropertyInBackend(id, { status });
+
+    syncPromise
+      .then(res => {
         if (res.success) {
           showToast(`Listing status updated to ${status.toUpperCase()}`);
         } else {
-          // Revert optimistic update on failure
           if (previousStatus) {
             setProperties(prev =>
               prev.map(p => (p.id === id ? { ...p, status: previousStatus } : p))
@@ -1004,85 +1306,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
           showToast(`Status update failed: ${res.error || 'Server authorization rejected change'}`);
         }
-      }).catch(err => {
-        console.warn('[Supabase Listing Status Update Notice]', err);
+      })
+      .catch(err => {
         if (previousStatus) {
           setProperties(prev =>
             prev.map(p => (p.id === id ? { ...p, status: previousStatus } : p))
           );
         }
-        showToast('Network error updating listing status.');
+        showToast(err instanceof Error ? err.message : 'Network error updating listing status.');
       });
-    } else {
-      showToast(`Listing status updated to ${status.toUpperCase()} (Preview mode)`);
+  };
+
+  const addProperty = async (
+    newPropData: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>,
+    options?: { asDraft?: boolean }
+  ): Promise<boolean> => {
+    if (!currentUser) {
+      showToast('Please sign in with a verified account to publish a listing.');
+      return false;
+    }
+
+    try {
+      const res = await createPropertyInBackend(newPropData, options);
+      if (res.success && res.property) {
+        setProperties(prev => [res.property!, ...prev]);
+        setIsListPropertyOpen(false);
+        const isDraft = options?.asDraft || res.property.status === 'paused';
+        showToast(isDraft ? 'Listing saved as draft.' : 'Property submitted to moderation queue for verification.');
+        return true;
+      }
+
+      const errorMessage = res.errors?.join(' ') || 'Listing submission failed. Please verify all required fields.';
+      showToast(errorMessage);
+      return false;
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Property creation failed.';
+      showToast(errorMessage);
+      return false;
     }
   };
 
-  const addProperty = async (newPropData: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>): Promise<boolean> => {
-    const newProp: Property = {
-      ...newPropData,
-      id: `prop-${Date.now()}`,
-      status: 'pending_review', // Default to pending review for safety
-      lastVerifiedDate: new Date().toISOString(),
-    };
-    if (isLiveBackendConfigured && supabase) {
-      if (!currentUser || currentUser.isDemo) {
-        showToast('Please sign in with a verified account to publish a listing.');
-        return false;
-      }
-      const res = await createPropertyInSupabase(newPropData, currentUser);
-      if (!res.success || !res.property) {
-        showToast(`Listing submission failed: ${res.errors?.join(' ') || 'Please try again.'}`);
-        return false;
-      }
-      setProperties(prev => [res.property!, ...prev]);
-      setIsListPropertyOpen(false);
-      showToast('🎉 Property submitted to moderation queue for verification!');
-      return true;
+  const submitConnectRequest = async (
+    reqData: Omit<ConnectRequest, 'id' | 'createdAt'>
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!currentUser) {
+      const error = 'Please sign in before sending an inquiry.';
+      showToast(error);
+      return { success: false, error };
     }
 
-    setProperties(prev => [newProp, ...prev]);
-    setIsListPropertyOpen(false);
-    showToast('Listing saved to local draft preview (Cloud synchronization offline in prototype mode).');
-    return true;
-  };
-
-  const submitConnectRequest = async (reqData: Omit<ConnectRequest, 'id' | 'createdAt'>): Promise<{ success: boolean; error?: string }> => {
-    const newReq: ConnectRequest = {
-      ...reqData,
-      id: `req-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    if (isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
-      if (!currentUser) {
-        const error = 'Please sign in before sending an inquiry.';
-        showToast(error);
-        return { success: false, error };
-      }
+    try {
       const isFlatmate = reqData.targetType === 'flatmate';
-      const res = await submitInquiryInSupabase({
-        listingId: isFlatmate ? undefined : reqData.targetId,
-        targetFlatmateId: isFlatmate ? reqData.targetId : undefined,
-        senderId: currentUser.id,
-        senderName: reqData.senderName,
-        senderEmail: reqData.senderEmail,
-        senderPhone: reqData.senderPhone,
+      const res = await sendInquiryToBackend({
+        targetId: reqData.targetId,
+        targetType: isFlatmate ? 'flatmate' : 'property',
+        senderName: reqData.senderName || currentUser.name || 'User',
+        senderPhone: reqData.senderPhone || currentUser.phone || '+919876543210',
+        senderEmail: reqData.senderEmail || currentUser.email || 'user@example.com',
         message: reqData.message,
         moveInDate: reqData.moveInDate,
       });
+
       if (!res.success) {
-        const error = res.error || 'Please complete verification before sending inquiries.';
+        const error = res.error || 'Failed to dispatch inquiry.';
         showToast(`Inquiry dispatch failed: ${error}`);
         return { success: false, error };
       }
+
+      const newReq: ConnectRequest = {
+        ...reqData,
+        id: res.inquiry?.id || `req-${Date.now()}`,
+        createdAt: res.inquiry?.createdAt || new Date().toISOString(),
+      };
+
       setConnectRequests(prev => [newReq, ...prev]);
       showToast(isFlatmate ? 'Direct connection request dispatched to flatmate!' : 'Direct inquiry dispatched to host!');
       return { success: true };
+    } catch (err: unknown) {
+      const error = err instanceof Error ? err.message : 'Inquiry dispatch failed.';
+      showToast(error);
+      return { success: false, error };
     }
-
-    setConnectRequests(prev => [newReq, ...prev]);
-    showToast('Direct inquiry recorded in local preview (Live notifications activate upon Supabase configuration).');
-    return { success: true };
   };
 
   return (
@@ -1133,6 +1437,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsCalculatorOpen,
         isSavedOpen,
         setIsSavedOpen,
+        comparedPropertyIds,
+        toggleCompareProperty: (propertyId: string) => {
+          setComparedPropertyIds((prev) => {
+            if (prev.includes(propertyId)) {
+              showToast('Removed listing from comparison.');
+              return prev.filter((id) => id !== propertyId);
+            }
+            if (prev.length >= 3) {
+              showToast('You can compare up to 3 listings side by side.');
+              return prev;
+            }
+            showToast('Added listing to side-by-side comparison.');
+            return [...prev, propertyId];
+          });
+        },
+        clearCompareProperties: () => setComparedPropertyIds([]),
+        isCompareModalOpen,
+        setIsCompareModalOpen,
+        isLegalModalOpen,
+        setIsLegalModalOpen,
+        legalModalTab,
+        openLegalModal: (tab: 'privacy' | 'terms' | 'safety' = 'privacy') => {
+          setLegalModalTab(tab);
+          setIsLegalModalOpen(true);
+        },
         marketplaceProfiles,
         activeMarketplaceProfile,
         switchMarketplaceProfile,

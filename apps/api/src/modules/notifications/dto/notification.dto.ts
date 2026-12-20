@@ -1,7 +1,7 @@
 import { NOTIFICATION_CATEGORIES, type NotificationCategory } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 export class GetNotificationsQueryDto {
   @ApiPropertyOptional({ default: false, description: 'Filter to unread notifications only' })
@@ -10,10 +10,21 @@ export class GetNotificationsQueryDto {
   @IsBoolean()
   unreadOnly?: boolean;
 
-  @ApiPropertyOptional({ default: 20, description: 'Maximum notifications to fetch' })
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100, description: 'Maximum notifications to fetch' })
   @IsOptional()
   @Transform(({ value }) => (value !== undefined ? Number(value) : 20))
+  @IsInt()
+  @Min(1)
+  @Max(100)
   limit?: number;
+
+  @ApiPropertyOptional({ default: 0, minimum: 0, maximum: 5000, description: 'Pagination offset' })
+  @IsOptional()
+  @Transform(({ value }) => (value !== undefined ? Number(value) : 0))
+  @IsInt()
+  @Min(0)
+  @Max(5000)
+  offset?: number;
 }
 
 export class NotificationResponseDto {

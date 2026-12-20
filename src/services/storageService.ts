@@ -98,6 +98,14 @@ export async function uploadPropertyPhoto(
   const cleanFilename = cleanStorageFilename(filename);
   const path = `${userId}/${Date.now()}_${cleanFilename}`;
 
+  // Authoritative NestJS presigned upload flow (R2 / LocalStorageAdapter)
+  if (apiClient.getAccessToken() || import.meta.env.PROD) {
+    if (!apiClient.getAccessToken()) {
+      return { success: false, error: 'Authentication required to upload property photos.' };
+    }
+    return uploadMediaWithBackend(file, 'property-photos', { filename: cleanFilename, mimeType });
+  }
+
   if (isLiveBackendConfigured && supabase) {
     try {
       const { data, error } = await supabase.storage
@@ -125,16 +133,7 @@ export async function uploadPropertyPhoto(
     }
   }
 
-  // Local fallback simulation
-  if (import.meta.env.PROD) {
-    return { success: false, error: 'Storage service is unconfigured. Cannot upload file in production.' };
-  }
-
-  return {
-    success: true,
-    path,
-    publicUrl: `https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&q=80`,
-  };
+  return { success: false, error: 'Sign in with an active session to upload property photos.' };
 }
 
 /**
@@ -154,6 +153,13 @@ export async function uploadUserAvatar(
 
   const cleanFilename = cleanStorageFilename(filename);
   const path = `${userId}/${Date.now()}_${cleanFilename}`;
+
+  if (apiClient.getAccessToken() || import.meta.env.PROD) {
+    if (!apiClient.getAccessToken()) {
+      return { success: false, error: 'Authentication required to upload avatar.' };
+    }
+    return uploadMediaWithBackend(file, 'user-avatars', { filename: cleanFilename, mimeType });
+  }
 
   if (isLiveBackendConfigured && supabase) {
     try {
@@ -182,20 +188,11 @@ export async function uploadUserAvatar(
     }
   }
 
-  if (import.meta.env.PROD) {
-    return { success: false, error: 'Storage service is unconfigured. Cannot upload avatar in production.' };
-  }
-
-  return {
-    success: true,
-    path,
-    publicUrl: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80`,
-  };
+  return { success: false, error: 'Sign in with an active session to upload avatar.' };
 }
 
 /**
- * Uploads an agreement document or inspection photo to the rental-documents bucket
- * Scoped by agreement ID so both parties can access under RLS
+ * Uploads an agreement document or inspection photo to the private vault bucket.
  */
 export async function uploadRentalDocument(
   file: Blob | ArrayBuffer | Uint8Array,
@@ -211,6 +208,13 @@ export async function uploadRentalDocument(
 
   const cleanFilename = cleanStorageFilename(filename);
   const path = `${agreementId}/${Date.now()}_${cleanFilename}`;
+
+  if (apiClient.getAccessToken() || import.meta.env.PROD) {
+    if (!apiClient.getAccessToken()) {
+      return { success: false, error: 'Authentication required to upload rental documents.' };
+    }
+    return uploadMediaWithBackend(file, 'rental-documents', { filename: cleanFilename, mimeType });
+  }
 
   if (isLiveBackendConfigured && supabase) {
     try {
@@ -234,21 +238,11 @@ export async function uploadRentalDocument(
     }
   }
 
-  if (import.meta.env.PROD) {
-    return { success: false, error: 'Storage service is unconfigured. Cannot upload document in production.' };
-  }
-
-  return {
-    success: true,
-    path,
-    publicUrl: `https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=800&q=80`,
-  };
+  return { success: false, error: 'Sign in with an active session to upload rental documents.' };
 }
 
 /**
  * Uploads authenticated support evidence to a private, user-scoped folder.
- * The database stores only the object metadata; callers must use an
- * authenticated session because the storage policy intentionally rejects guests.
  */
 export async function uploadSupportAttachment(
   file: Blob | ArrayBuffer | Uint8Array,
@@ -260,7 +254,15 @@ export async function uploadSupportAttachment(
   const validation = validateStorageFile(size, mimeType, 'support-attachments');
   if (!validation.isValid) return { success: false, error: validation.error };
 
-  const path = `${userId}/${Date.now()}_${cleanStorageFilename(filename)}`;
+  const cleanFilename = cleanStorageFilename(filename);
+  const path = `${userId}/${Date.now()}_${cleanFilename}`;
+
+  if (apiClient.getAccessToken() || import.meta.env.PROD) {
+    if (!apiClient.getAccessToken()) {
+      return { success: false, error: 'Authentication required to upload support evidence.' };
+    }
+    return uploadMediaWithBackend(file, 'support-attachments', { filename: cleanFilename, mimeType });
+  }
 
   if (isLiveBackendConfigured && supabase) {
     try {
@@ -275,11 +277,7 @@ export async function uploadSupportAttachment(
     }
   }
 
-  if (import.meta.env.PROD) {
-    return { success: false, error: 'Storage service is unconfigured. Cannot upload evidence in production.' };
-  }
-
-  return { success: true, path };
+  return { success: false, error: 'Sign in with an active session to upload support evidence.' };
 }
 
 /**
@@ -345,34 +343,55 @@ export async function createSignedStorageUrl(
  * Private documents (rental-documents, support-attachments) route to encrypted AWS S3 Mumbai.
  */
 export async function uploadMediaWithBackend(
-  file: File,
-  purpose: 'property-photos' | 'user-avatars' | 'rental-documents' | 'support-attachments'
-): Promise<StorageUploadResult> {
+  file: File | Blob | ArrayBuffer | Uint8Array,
+  purpose: 'property-photos' | 'user-avatars' | 'rental-documents' | 'support-attachments',
+  metadata?: { filename?: string; mimeType?: string },
+): Promise<StorageUploadResult & { assetId?: string }> {
   try {
+    const fileName =
+      file instanceof File
+        ? file.name
+        : cleanStorageFilename(metadata?.filename || `upload_${Date.now()}`);
+    const contentType =
+      file instanceof File
+        ? file.type || metadata?.mimeType || 'application/octet-stream'
+        : file instanceof Blob
+          ? file.type || metadata?.mimeType || 'application/octet-stream'
+          : metadata?.mimeType || 'application/octet-stream';
+    const sizeBytes = file instanceof Blob ? file.size : file.byteLength;
+    const bodyBlob =
+      file instanceof Blob
+        ? file
+        : new Blob([new Uint8Array(file)], { type: contentType });
+
     const presigned = await apiClient.post<{
       assetId: string;
       uploadUrl: string;
       publicUrl: string | null;
-      storageBucket: string;
-      storageKey: string;
+      objectKey: string;
+      headers?: Record<string, string>;
     }>('/media/presigned-upload', {
-      purpose,
-      mimeType: file.type,
-      fileName: file.name,
-      sizeBytes: file.size,
+      bucket: purpose,
+      contentType,
+      fileName,
+      sizeBytes,
     });
 
-    await fetch(presigned.uploadUrl, {
+    const uploadRes = await fetch(presigned.uploadUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
-      body: file,
+      headers: presigned.headers ?? { 'Content-Type': contentType },
+      body: bodyBlob,
     });
+    if (!uploadRes.ok) {
+      throw new Error(`Upload failed with HTTP ${uploadRes.status}`);
+    }
 
     await apiClient.post('/media/confirm', { assetId: presigned.assetId });
 
     return {
       success: true,
-      path: presigned.storageKey,
+      assetId: presigned.assetId,
+      path: presigned.objectKey,
       publicUrl: presigned.publicUrl || undefined,
     };
   } catch (err: unknown) {

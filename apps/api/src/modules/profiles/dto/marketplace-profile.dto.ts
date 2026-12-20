@@ -18,6 +18,7 @@ import {
 } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -84,7 +85,8 @@ export class PersonalOnboardingDto {
 
   @ApiPropertyOptional({ example: 'https://example.com/avatar.jpg' })
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   avatarUrl?: string;
 
   @ApiProperty({ example: 22 })
@@ -120,33 +122,42 @@ export class PersonalOnboardingDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(40, { each: true })
+  @ArrayMaxSize(15)
   languages?: string[];
 
   @ApiPropertyOptional({ example: ['Reading', 'Yoga', 'Tech'] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  @ArrayMaxSize(25)
   interests?: string[];
 
   // Step 2: Location
   @ApiPropertyOptional({ example: 'India' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   country?: string;
 
   @ApiPropertyOptional({ example: 'Haryana' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   state?: string;
 
   @ApiProperty({ example: 'Gurugram' })
   @IsString()
+  @MaxLength(80)
   city!: string;
 
   @ApiPropertyOptional({ example: ['DLF Phase 2', 'Cyber City'] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  @ArrayMaxSize(20)
   targetLocalities?: string[];
 
   // Step 3: Housing Requirements
@@ -164,6 +175,7 @@ export class PersonalOnboardingDto {
   @ApiPropertyOptional({ example: '2026-12-01' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   moveInDate?: string;
 
   @ApiPropertyOptional({ example: true })
@@ -189,11 +201,14 @@ export class PersonalOnboardingDto {
   @ApiPropertyOptional({ enum: FLATMATE_INTENTIONS, isArray: true })
   @IsOptional()
   @IsArray()
+  @IsEnum(FLATMATE_INTENTIONS, { each: true })
+  @ArrayMaxSize(3)
   intentions?: FlatmateIntention[];
 
   @ApiPropertyOptional({ example: 'Master bedroom with attached bathroom' })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   roomDetails?: string;
 
   // Step 4: Lifestyle
@@ -211,11 +226,13 @@ export class PersonalOnboardingDto {
 
   @ApiProperty({ example: 'No' })
   @IsString()
+  @MaxLength(64)
   smoking!: string;
 
   @ApiPropertyOptional({ example: 'No' })
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   drinking?: string;
 
   @ApiProperty({ example: true })
@@ -225,16 +242,19 @@ export class PersonalOnboardingDto {
   @ApiPropertyOptional({ example: 'Quiet and introverted' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   socialLifestyle?: string;
 
   @ApiPropertyOptional({ example: 'Hybrid (3 days office)' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   wfhHabits?: string;
 
   @ApiPropertyOptional({ example: 'Moderate' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   noiseTolerance?: string;
 
   // Step 5: Publish Action

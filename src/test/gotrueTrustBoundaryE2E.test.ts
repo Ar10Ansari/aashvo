@@ -40,7 +40,7 @@ async function httpRequest(
   });
 
   const text = await response.text();
-  let json: any = null;
+  let json: any;
   try {
     json = JSON.parse(text);
   } catch {
@@ -196,7 +196,7 @@ describe('Automated Local GoTrue HTTP & PostgREST Trust-Boundary Suite', () => {
     for (const msg of mailRes.json.messages) {
       const msgDetail = await httpRequest(`${MAILPIT_URL}/message/${msg.ID}`);
       const text = msgDetail.json.Text || '';
-      const match = text.match(/http:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s\)]+/);
+      const match = text.match(/http:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s)]+/);
       if (match) {
         confirmationUrl = match[0];
         break;

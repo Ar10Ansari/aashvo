@@ -18,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AuthenticatedUser } from '../users/users.types';
 import {
@@ -60,6 +61,17 @@ export class ReviewsController {
     return this.reviewsService.getPropertyReviews(propertyId);
   }
 
+  @Get('agreement/:agreementId')
+  @ApiBearerAuth('BearerAuth')
+  @ApiOperation({ summary: 'List reviews linked to a specific tenancy agreement (participants or admin)' })
+  @ApiResponse({ status: 200, type: [TenancyReviewResponseDto] })
+  async getAgreementReviews(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('agreementId', ParseUUIDPipe) agreementId: string,
+  ): Promise<TenancyReviewResponseDto[]> {
+    return this.reviewsService.getAgreementReviews(agreementId, user.id, user.role);
+  }
+
   @Public()
   @Get('profile/:profileId')
   @ApiOperation({ summary: 'List verified public reviews received by a landlord or tenant profile' })
@@ -71,6 +83,7 @@ export class ReviewsController {
   }
 
   @Patch(':id/moderate')
+  @Roles('admin')
   @ApiBearerAuth('BearerAuth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Moderate or flag a review (Admin only)' })

@@ -23,8 +23,8 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -38,7 +38,8 @@ import {
 
 export class PropertyPhotoInputDto {
   @ApiProperty({ example: 'https://assets.aashvo.in/property-photos/123/living-room.webp' })
-  @IsUrl()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   photoUrl!: string;
 
   @ApiPropertyOptional({ example: 'Living Room' })
@@ -180,6 +181,7 @@ export class CreatePropertyDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(80, { each: true })
   @ArrayMaxSize(30)
   amenities?: string[];
 
@@ -187,6 +189,7 @@ export class CreatePropertyDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(160, { each: true })
   @ArrayMaxSize(20)
   houseRules?: string[];
 
@@ -212,6 +215,7 @@ export class CreatePropertyDto {
   @ApiPropertyOptional({ type: [PropertyPhotoInputDto] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(20)
   @ValidateNested({ each: true })
   @Type(() => PropertyPhotoInputDto)
   photoUrls?: PropertyPhotoInputDto[];
@@ -245,11 +249,13 @@ export class SearchPropertiesQueryDto {
   @ApiPropertyOptional({ example: 'Gurugram' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   city?: string;
 
   @ApiPropertyOptional({ example: 'Cyber City' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   locality?: string;
 
   @ApiPropertyOptional({ enum: PROPERTY_CATEGORIES })
@@ -495,28 +501,25 @@ export class SubmitPropertyVerificationDto {
     enum: ['electricity_bill', 'property_tax_receipt', 'registered_sale_deed', 'lease_agreement', 'society_noc'],
     example: 'electricity_bill',
   })
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(['electricity_bill', 'property_tax_receipt', 'registered_sale_deed', 'lease_agreement', 'society_noc'])
   documentType!: 'electricity_bill' | 'property_tax_receipt' | 'registered_sale_deed' | 'lease_agreement' | 'society_noc';
 
   @ApiProperty({ example: 'https://assets.aashvo.in/rental-documents/bill-123.pdf' })
-  @IsUrl()
-  @IsNotEmpty()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   documentUrl!: string;
 
   @ApiProperty({
     enum: ['aadhaar', 'pan', 'passport'],
     example: 'aadhaar',
   })
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(['aadhaar', 'pan', 'passport'])
   ownerIdType!: 'aadhaar' | 'pan' | 'passport';
 }
 
 export class ReviewPropertyVerificationDto {
   @ApiProperty({ enum: ['approve', 'reject'], example: 'approve' })
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(['approve', 'reject'])
   action!: 'approve' | 'reject';
 
   @ApiProperty({ example: 'Utility bill address matches property location exactly.' })
@@ -528,6 +531,7 @@ export class ReviewPropertyVerificationDto {
   @ApiPropertyOptional({ example: 'Document image is blurred or illegible.' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   rejectionReason?: string;
 
   @ApiPropertyOptional({ example: 180, description: 'Validity period in days' })

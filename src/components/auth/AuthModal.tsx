@@ -9,6 +9,7 @@ import {
   AlertCircle,
   CheckCircle2,
 } from 'lucide-react';
+import { TurnstileWidget, isTurnstileClientEnabled } from '../security/TurnstileWidget';
 import {
   signInWithBackend,
   signInWithGoogleBackend,
@@ -40,6 +41,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   const [resendingEmail, setResendingEmail] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   // Sync with global authModalMode
   React.useEffect(() => {
@@ -124,13 +126,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
       return;
     }
 
+    if (isTurnstileClientEnabled() && !turnstileToken) {
+      setErrorMessage('Please complete the human verification check first.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await signUpWithBackend({
-        email,
-        password,
-        fullName,
-      });
+      const res = await signUpWithBackend(
+        {
+          email,
+          password,
+          fullName,
+        },
+        'renter',
+        turnstileToken,
+      );
 
       if (res.success && res.user) {
         setCurrentUser(res.user);
@@ -155,9 +166,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
       return;
     }
 
+    if (isTurnstileClientEnabled() && !turnstileToken) {
+      setErrorMessage('Please complete the human verification check first.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await forgotPasswordWithBackend(email);
+      const res = await forgotPasswordWithBackend(email, turnstileToken);
       if (res.success) {
         setSuccessMessage('If an account exists with this email, password reset instructions have been sent to your inbox.');
       } else {
@@ -452,6 +468,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
+                    autoComplete="current-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Enter your password"
@@ -547,6 +564,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Create a strong password"
@@ -568,6 +586,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
               <p className="text-[11px] text-charcoal-400 leading-relaxed">
                 By registering, you agree to Aashvo&apos;s Community Guidelines and Zero-Advance-Payment Safety Policy.
               </p>
+
+              <TurnstileWidget action="register" onTokenChange={setTurnstileToken} />
 
               <button
                 type="submit"
@@ -638,6 +658,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 </div>
               </div>
 
+              <TurnstileWidget action="forgot_password" onTokenChange={setTurnstileToken} />
+
               <button
                 type="submit"
                 disabled={loading}
@@ -673,6 +695,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Enter new password"
@@ -698,6 +721,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   <Lock className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={e => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"

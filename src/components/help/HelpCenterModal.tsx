@@ -5,8 +5,10 @@ import { SupportTicket, TicketCategory, TicketStatus } from '../../types';
 import {
   validateTicketSubmission,
   validateTicketAttachment,
+  lookupGuestSupportTicketFromBackend,
   fetchGuestSupportTicketFromSupabase,
 } from '../../services/supportService';
+import { apiClient } from '../../services/apiClient';
 import { isLiveBackendConfigured } from '../../services/supabase';
 import {
   X,
@@ -26,6 +28,7 @@ import {
   FileText,
   Lock,
 } from 'lucide-react';
+import { TurnstileWidget, isTurnstileClientEnabled } from '../security/TurnstileWidget';
 
 interface HelpCenterModalProps {
   onClose: () => void;
@@ -66,6 +69,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdTicketNumber, setCreatedTicketNumber] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   // Ticket Tracking State
   const [guestTicketNumber, setGuestTicketNumber] = useState('');
@@ -172,6 +176,11 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
       return;
     }
 
+    if (!currentUser && isTurnstileClientEnabled() && !turnstileToken) {
+      setFormErrors(['Please complete the human verification check before submitting a guest ticket.']);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const ticket = createSupportTicket(
@@ -184,6 +193,7 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
           subject: subject.trim(),
           description: description.trim(),
           referenceListingId: listingId.trim() || undefined,
+          turnstileToken: !currentUser ? turnstileToken : null,
           attachments: attachments.map((att, i) => ({
             id: `att-${Date.now()}-${i}`,
             name: att.name,
@@ -222,7 +232,15 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
       return;
     }
 
-    if (isLiveBackendConfigured) {
+    // Authoritative NestJS guest lookup (try backend REST first, legacy fallback only if explicitly unconfigured)
+    const backendLookup = await lookupGuestSupportTicketFromBackend(trimmedNumber, trimmedEmail);
+    if (backendLookup.success && backendLookup.ticket) {
+      setGuestTicket(backendLookup.ticket);
+      setSelectedTicketId(backendLookup.ticket.id);
+      return;
+    }
+
+    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured) {
       const result = await fetchGuestSupportTicketFromSupabase(trimmedNumber, trimmedEmail);
       if (result.success && result.ticket) {
         setGuestTicket(result.ticket);
@@ -230,6 +248,13 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
         return;
       }
       setGuestLookupError(result.error || 'No matching ticket found for that Reference Number and Email combination.');
+      return;
+    }
+
+    if (import.meta.env.PROD || isLiveBackendConfigured) {
+      setGuestLookupError(
+        backendLookup.error || 'No matching ticket found for that Reference Number and Email combination.',
+      );
       return;
     }
 
@@ -812,6 +837,10 @@ export const HelpCenterModal: React.FC<HelpCenterModalProps> = ({
                       </div>
                     )}
                   </div>
+
+                  {!currentUser && (
+                    <TurnstileWidget action="support_guest_ticket" onTokenChange={setTurnstileToken} />
+                  )}
 
                   {/* Actions */}
                   <div className="pt-3 border-t border-charcoal-100 flex items-center justify-between">

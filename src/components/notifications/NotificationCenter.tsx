@@ -157,14 +157,15 @@ export const NotificationCenter: React.FC = () => {
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button */}
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 rounded-full text-charcoal-600 hover:text-forest-800 hover:bg-ivory-300/70 transition-all focus:outline-none"
+        className="relative min-w-[44px] min-h-[44px] p-2.5 flex items-center justify-center rounded-full text-charcoal-700 hover:text-forest-900 hover:bg-ivory-300/70 press-scale transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
         title="Notifications"
         aria-label="Open notifications"
       >
         <Bell className="w-5 h-5 text-forest-800" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-rose-600 rounded-full border-2 border-[#F5F3ED] shadow-sm animate-pulse">
+          <span className="absolute top-1.5 right-1.5 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-rose-600 rounded-full border-2 border-[#F5F3ED] shadow-sm animate-pulse">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}

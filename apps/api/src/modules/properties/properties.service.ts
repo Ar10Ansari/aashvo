@@ -15,6 +15,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   FurnishingStatus as PrismaFurnishingStatus,
@@ -29,8 +30,11 @@ import {
   type Property,
   type PropertyPhoto,
 } from '@prisma/client';
+import { maskPublicAddress } from '../../common/utils/privacy-mask.util';
+import { BoundedLruCache } from '../../common/utils/bounded-lru-cache';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
+import { BackgroundJobsService } from '../jobs/background-jobs.service';
 import type {
   CreatePropertyDto,
   ModeratePropertyDto,
@@ -58,12 +62,35 @@ type PropertyWithPhotosAndOwner = Property & {
 
 @Injectable()
 export class PropertiesService {
+  private readonly searchCache = new BoundedLruCache<string, PaginatedPropertiesResponseDto>(100, 15_000);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly jobsService?: BackgroundJobsService,
   ) {}
 
-  private toListItem(prop: Property & { photos?: PropertyPhoto[] }): PropertyListItemDto {
+  private enqueueReindexSafely(propertyId: string, action: 'upsert' | 'delete'): void {
+    if (!this.jobsService) return;
+    void this.jobsService.enqueuePropertyReindexJob(propertyId, action).catch(() => {
+      // Never fail primary property operation on background enqueue error
+    });
+  }
+
+  public clearSearchCache(): void {
+    this.searchCache.clear();
+  }
+
+  private getSearchCacheKey(query: SearchPropertiesQueryDto): string {
+    const entries = Object.entries(query)
+      .filter(([_, v]) => v !== undefined && v !== null && v !== '')
+      .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify(entries);
+  }
+
+  private toListItem(
+    prop: Property & { photos?: Array<{ photoUrl: string; isPrimary: boolean }> },
+  ): PropertyListItemDto {
     const primary = prop.photos?.find((p) => p.isPrimary) ?? prop.photos?.[0];
     return {
       id: prop.id,
@@ -97,12 +124,17 @@ export class PropertiesService {
     };
   }
 
-  private toDetail(prop: PropertyWithPhotosAndOwner): PropertyDetailDto {
+  private toDetail(
+    prop: PropertyWithPhotosAndOwner,
+    includeExactAddress = false,
+  ): PropertyDetailDto {
     const base = this.toListItem(prop);
     return {
       ...base,
       description: prop.description,
-      addressShort: prop.addressShort,
+      addressShort: includeExactAddress
+        ? prop.addressShort
+        : maskPublicAddress(prop.addressShort, prop.locality, prop.city),
       electricityRatePerUnit: prop.electricityRatePerUnit ? Number(prop.electricityRatePerUnit) : null,
       brokerageFee: Number(prop.brokerageFee),
       houseRules: prop.houseRules,
@@ -134,6 +166,27 @@ export class PropertiesService {
     meta?: { ipAddress?: string | null; requestId?: string | null },
   ): Promise<PropertyDetailDto> {
     const isFamilyStay = dto.category === 'family_stays';
+    if (role === 'renter' && (isFamilyStay || dto.providerType !== 'tenant_flatmate')) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Renter accounts can only post tenant_flatmate shared room listings.',
+      });
+    }
+
+    if (role === 'broker' && isFamilyStay) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Broker accounts cannot create Family Stays listings.',
+      });
+    }
+
+    if (isFamilyStay && dto.providerType !== 'owner') {
+      throw new BadRequestException({
+        code: ERROR_CODES.FAMILY_STAY_REQUIREMENT_VIOLATION,
+        message: 'Family Stays listings must have providerType set to "owner".',
+      });
+    }
+
     if (isFamilyStay && dto.familyLivesOnProperty !== true) {
       throw new BadRequestException({
         code: ERROR_CODES.FAMILY_STAY_REQUIREMENT_VIOLATION,
@@ -156,77 +209,86 @@ export class PropertiesService {
       initialStatus = PrismaModerationStatus.active;
     }
 
-    const created = await this.prisma.property.create({
-      data: {
-        ownerId,
-        title: dto.title.trim(),
-        description: dto.description.trim(),
-        category: (dto.category ?? 'flats_rooms') as PrismaPropertyCategory,
-        propertyType: dto.propertyType as PrismaPropertyType,
-        roomType: dto.roomType as PrismaRoomType,
-        furnishing: dto.furnishing as PrismaFurnishingStatus,
-        locality: dto.locality.trim(),
-        city: dto.city.trim(),
-        state: dto.state?.trim() ?? 'Delhi NCR',
-        pincode: dto.pincode?.trim() ?? null,
-        addressShort: dto.addressShort.trim(),
-        rentAmount: new Prisma.Decimal(dto.rentAmount),
-        depositAmount: new Prisma.Decimal(dto.depositAmount ?? 0),
-        maintenanceCharge: new Prisma.Decimal(dto.maintenanceCharge ?? 0),
-        electricityRatePerUnit: dto.electricityRatePerUnit !== undefined ? new Prisma.Decimal(dto.electricityRatePerUnit) : null,
-        brokerageFee: new Prisma.Decimal(dto.brokerageFee ?? 0),
-        providerType: dto.providerType as PrismaProviderType,
-        genderPreference: (dto.genderPreference ?? 'any') as PrismaGenderPreference,
-        bedrooms: dto.bedrooms ?? 1,
-        bathrooms: dto.bathrooms ?? 1,
-        availableFrom: dto.availableFrom.trim(),
-        amenities: dto.amenities ?? [],
-        houseRules: dto.houseRules ?? [],
-        familyLivesOnProperty: dto.familyLivesOnProperty ?? false,
-        mealsOffered: (dto.mealsOffered ?? 'none') as PrismaMealsOffered,
-        optionalMealCost: dto.optionalMealCost !== undefined ? new Prisma.Decimal(dto.optionalMealCost) : null,
-        status: initialStatus,
-        photos: {
-          create: (dto.photoUrls ?? []).map((p, idx) => ({
-            photoUrl: p.photoUrl,
-            roomTag: p.roomTag ?? null,
-            isPrimary: p.isPrimary ?? idx === 0,
-            sortOrder: p.sortOrder ?? idx,
-          })),
-        },
-      },
-      include: {
-        photos: true,
-        owner: {
-          select: {
-            id: true,
-            fullName: true,
-            role: true,
-            avatarUrl: true,
-            idVerified: true,
-            phoneVerified: true,
+    const created = await this.prisma.$transaction(async (tx) => {
+      const prop = await tx.property.create({
+        data: {
+          ownerId,
+          title: dto.title.trim(),
+          description: dto.description.trim(),
+          category: (dto.category ?? 'flats_rooms') as PrismaPropertyCategory,
+          propertyType: dto.propertyType as PrismaPropertyType,
+          roomType: dto.roomType as PrismaRoomType,
+          furnishing: dto.furnishing as PrismaFurnishingStatus,
+          locality: dto.locality.trim(),
+          city: dto.city.trim(),
+          state: dto.state?.trim() ?? 'Delhi NCR',
+          pincode: dto.pincode?.trim() ?? null,
+          addressShort: dto.addressShort.trim(),
+          rentAmount: new Prisma.Decimal(dto.rentAmount),
+          depositAmount: new Prisma.Decimal(dto.depositAmount ?? 0),
+          maintenanceCharge: new Prisma.Decimal(dto.maintenanceCharge ?? 0),
+          electricityRatePerUnit: dto.electricityRatePerUnit !== undefined && dto.electricityRatePerUnit !== null ? new Prisma.Decimal(dto.electricityRatePerUnit) : null,
+          brokerageFee: new Prisma.Decimal(dto.brokerageFee ?? 0),
+          providerType: dto.providerType as PrismaProviderType,
+          genderPreference: (dto.genderPreference ?? 'any') as PrismaGenderPreference,
+          bedrooms: dto.bedrooms ?? 1,
+          bathrooms: dto.bathrooms ?? 1,
+          availableFrom: dto.availableFrom.trim(),
+          amenities: dto.amenities ?? [],
+          houseRules: dto.houseRules ?? [],
+          familyLivesOnProperty: dto.familyLivesOnProperty ?? false,
+          mealsOffered: (dto.mealsOffered ?? 'none') as PrismaMealsOffered,
+          optionalMealCost: dto.optionalMealCost !== undefined && dto.optionalMealCost !== null ? new Prisma.Decimal(dto.optionalMealCost) : null,
+          status: initialStatus,
+          photos: {
+            create: (dto.photoUrls ?? []).map((p, idx) => ({
+              photoUrl: p.photoUrl,
+              roomTag: p.roomTag ?? null,
+              isPrimary: p.isPrimary ?? idx === 0,
+              sortOrder: p.sortOrder ?? idx,
+            })),
           },
         },
-      },
+        include: {
+          photos: true,
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              role: true,
+              avatarUrl: true,
+              idVerified: true,
+              phoneVerified: true,
+            },
+          },
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: ownerId,
+          actorRole: role,
+          eventType: 'property.created',
+          entityType: 'property',
+          entityId: prop.id,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            title: prop.title,
+            status: prop.status,
+            category: prop.category,
+          },
+        },
+        tx,
+      );
+
+      return prop;
     });
 
-    await this.audit.record({
-      actorId: ownerId,
-      actorRole: role,
-      eventType: 'property.created',
-      entityType: 'property',
-      entityId: created.id,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: {
-        title: created.title,
-        status: created.status,
-        category: created.category,
-      },
-    });
-
-    return this.toDetail(created as PropertyWithPhotosAndOwner);
+    this.clearSearchCache();
+    this.enqueueReindexSafely(created.id, 'upsert');
+    return this.toDetail(created as PropertyWithPhotosAndOwner, true);
   }
 
   async updateProperty(
@@ -255,9 +317,28 @@ export class PropertiesService {
       });
     }
 
-    // Category consistency check
+    // Category and providerType consistency checks
     const newCategory = dto.category ?? existing.category;
+    const newProviderType = dto.providerType ?? existing.providerType;
     const newFamilyLives = dto.familyLivesOnProperty ?? existing.familyLivesOnProperty;
+    if (role === 'renter' && (newCategory === 'family_stays' || newProviderType !== 'tenant_flatmate')) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Renter accounts can only maintain tenant_flatmate shared room listings.',
+      });
+    }
+    if (role === 'broker' && newCategory === 'family_stays') {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'Broker accounts cannot maintain Family Stays listings.',
+      });
+    }
+    if (newCategory === 'family_stays' && newProviderType !== 'owner') {
+      throw new BadRequestException({
+        code: ERROR_CODES.FAMILY_STAY_REQUIREMENT_VIOLATION,
+        message: 'Family Stays listings must have providerType set to "owner".',
+      });
+    }
     if (newCategory === 'family_stays' && !newFamilyLives) {
       throw new BadRequestException({
         code: ERROR_CODES.FAMILY_STAY_REQUIREMENT_VIOLATION,
@@ -267,13 +348,61 @@ export class PropertiesService {
 
     // Status transition authorization
     let statusToUpdate = existing.status;
+    let shouldUpdateAvailability = false;
     if (dto.status && dto.status !== existing.status) {
       if (role === 'admin') {
         statusToUpdate = dto.status as PrismaModerationStatus;
+        shouldUpdateAvailability = true;
       } else {
-        // Owner can pause or rent an active listing, or submit draft for review
+        // Owner can pause or rent a listing, or submit draft/rejected listing for review
         if (dto.status === 'paused' || dto.status === 'rented' || dto.status === 'pending_review') {
           statusToUpdate = dto.status as PrismaModerationStatus;
+          shouldUpdateAvailability = true;
+        } else if (dto.status === 'active') {
+          // Owner can ONLY unpause/restore to active if the listing was previously approved to active
+          if (existing.status === 'paused' || existing.status === 'rented') {
+            const [latestModeration, createdAudit] = await Promise.all([
+              this.prisma.auditLog.findFirst({
+                where: {
+                  entityType: 'property',
+                  entityId: propertyId,
+                  eventType: 'property.moderated',
+                },
+                orderBy: { createdAt: 'desc' },
+              }),
+              this.prisma.auditLog.findFirst({
+                where: {
+                  entityType: 'property',
+                  entityId: propertyId,
+                  eventType: 'property.created',
+                },
+                orderBy: { createdAt: 'asc' },
+              }),
+            ]);
+
+            const modMeta = latestModeration?.metadata as Record<string, unknown> | null | undefined;
+            const createdMeta = createdAudit?.metadata as Record<string, unknown> | null | undefined;
+            const wasApproved = latestModeration
+              ? modMeta?.status === 'active'
+              : createdAudit
+                ? createdMeta?.status === 'active'
+                : existing.lastAvailabilityCheck !== null;
+
+            if (!wasApproved) {
+              throw new ForbiddenException({
+                code: ERROR_CODES.FORBIDDEN,
+                message: 'Listing must be approved by an administrator before it can become active.',
+              });
+            }
+
+            statusToUpdate = PrismaModerationStatus.active;
+            shouldUpdateAvailability = true;
+          } else {
+            throw new ForbiddenException({
+              code: ERROR_CODES.FORBIDDEN,
+              message: 'Only administrators can activate new unapproved listings.',
+            });
+          }
         } else {
           throw new ForbiddenException({
             code: ERROR_CODES.FORBIDDEN,
@@ -283,64 +412,90 @@ export class PropertiesService {
       }
     }
 
-    const updated = await this.prisma.property.update({
-      where: { id: propertyId },
-      data: {
-        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-        ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
-        ...(dto.category !== undefined ? { category: dto.category as PrismaPropertyCategory } : {}),
-        ...(dto.propertyType !== undefined ? { propertyType: dto.propertyType as PrismaPropertyType } : {}),
-        ...(dto.roomType !== undefined ? { roomType: dto.roomType as PrismaRoomType } : {}),
-        ...(dto.furnishing !== undefined ? { furnishing: dto.furnishing as PrismaFurnishingStatus } : {}),
-        ...(dto.locality !== undefined ? { locality: dto.locality.trim() } : {}),
-        ...(dto.city !== undefined ? { city: dto.city.trim() } : {}),
-        ...(dto.state !== undefined ? { state: dto.state.trim() } : {}),
-        ...(dto.pincode !== undefined ? { pincode: dto.pincode.trim() } : {}),
-        ...(dto.addressShort !== undefined ? { addressShort: dto.addressShort.trim() } : {}),
-        ...(dto.rentAmount !== undefined ? { rentAmount: new Prisma.Decimal(dto.rentAmount) } : {}),
-        ...(dto.depositAmount !== undefined ? { depositAmount: new Prisma.Decimal(dto.depositAmount) } : {}),
-        ...(dto.maintenanceCharge !== undefined ? { maintenanceCharge: new Prisma.Decimal(dto.maintenanceCharge) } : {}),
-        ...(dto.electricityRatePerUnit !== undefined ? { electricityRatePerUnit: new Prisma.Decimal(dto.electricityRatePerUnit) } : {}),
-        ...(dto.brokerageFee !== undefined ? { brokerageFee: new Prisma.Decimal(dto.brokerageFee) } : {}),
-        ...(dto.providerType !== undefined ? { providerType: dto.providerType as PrismaProviderType } : {}),
-        ...(dto.genderPreference !== undefined ? { genderPreference: dto.genderPreference as PrismaGenderPreference } : {}),
-        ...(dto.bedrooms !== undefined ? { bedrooms: dto.bedrooms } : {}),
-        ...(dto.bathrooms !== undefined ? { bathrooms: dto.bathrooms } : {}),
-        ...(dto.availableFrom !== undefined ? { availableFrom: dto.availableFrom.trim() } : {}),
-        ...(dto.amenities !== undefined ? { amenities: dto.amenities } : {}),
-        ...(dto.houseRules !== undefined ? { houseRules: dto.houseRules } : {}),
-        ...(dto.familyLivesOnProperty !== undefined ? { familyLivesOnProperty: dto.familyLivesOnProperty } : {}),
-        ...(dto.mealsOffered !== undefined ? { mealsOffered: dto.mealsOffered as PrismaMealsOffered } : {}),
-        ...(dto.optionalMealCost !== undefined ? { optionalMealCost: new Prisma.Decimal(dto.optionalMealCost) } : {}),
-        status: statusToUpdate,
-      },
-      include: {
-        photos: true,
-        owner: {
-          select: {
-            id: true,
-            fullName: true,
-            role: true,
-            avatarUrl: true,
-            idVerified: true,
-            phoneVerified: true,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.photoUrls !== undefined) {
+        await tx.propertyPhoto.deleteMany({ where: { propertyId } });
+      }
+
+      const prop = await tx.property.update({
+        where: { id: propertyId },
+        data: {
+          ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+          ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+          ...(dto.category !== undefined ? { category: dto.category as PrismaPropertyCategory } : {}),
+          ...(dto.propertyType !== undefined ? { propertyType: dto.propertyType as PrismaPropertyType } : {}),
+          ...(dto.roomType !== undefined ? { roomType: dto.roomType as PrismaRoomType } : {}),
+          ...(dto.furnishing !== undefined ? { furnishing: dto.furnishing as PrismaFurnishingStatus } : {}),
+          ...(dto.locality !== undefined ? { locality: dto.locality.trim() } : {}),
+          ...(dto.city !== undefined ? { city: dto.city.trim() } : {}),
+          ...(dto.state !== undefined ? { state: dto.state.trim() } : {}),
+          ...(dto.pincode !== undefined ? { pincode: dto.pincode.trim() } : {}),
+          ...(dto.addressShort !== undefined ? { addressShort: dto.addressShort.trim() } : {}),
+          ...(dto.rentAmount !== undefined ? { rentAmount: new Prisma.Decimal(dto.rentAmount) } : {}),
+          ...(dto.depositAmount !== undefined ? { depositAmount: new Prisma.Decimal(dto.depositAmount) } : {}),
+          ...(dto.maintenanceCharge !== undefined ? { maintenanceCharge: new Prisma.Decimal(dto.maintenanceCharge) } : {}),
+          ...(dto.electricityRatePerUnit !== undefined ? { electricityRatePerUnit: dto.electricityRatePerUnit !== null ? new Prisma.Decimal(dto.electricityRatePerUnit) : null } : {}),
+          ...(dto.brokerageFee !== undefined ? { brokerageFee: new Prisma.Decimal(dto.brokerageFee) } : {}),
+          ...(dto.providerType !== undefined ? { providerType: dto.providerType as PrismaProviderType } : {}),
+          ...(dto.genderPreference !== undefined ? { genderPreference: dto.genderPreference as PrismaGenderPreference } : {}),
+          ...(dto.bedrooms !== undefined ? { bedrooms: dto.bedrooms } : {}),
+          ...(dto.bathrooms !== undefined ? { bathrooms: dto.bathrooms } : {}),
+          ...(dto.availableFrom !== undefined ? { availableFrom: dto.availableFrom.trim() } : {}),
+          ...(dto.amenities !== undefined ? { amenities: dto.amenities } : {}),
+          ...(dto.houseRules !== undefined ? { houseRules: dto.houseRules } : {}),
+          ...(dto.familyLivesOnProperty !== undefined ? { familyLivesOnProperty: dto.familyLivesOnProperty } : {}),
+          ...(dto.mealsOffered !== undefined ? { mealsOffered: dto.mealsOffered as PrismaMealsOffered } : {}),
+          ...(dto.optionalMealCost !== undefined ? { optionalMealCost: dto.optionalMealCost !== null ? new Prisma.Decimal(dto.optionalMealCost) : null } : {}),
+          ...(dto.photoUrls !== undefined
+            ? {
+                photos: {
+                  create: dto.photoUrls.map((p, idx) => ({
+                    photoUrl: p.photoUrl,
+                    roomTag: p.roomTag ?? null,
+                    isPrimary: p.isPrimary ?? idx === 0,
+                    sortOrder: p.sortOrder ?? idx,
+                  })),
+                },
+              }
+            : {}),
+          status: statusToUpdate,
+          ...(shouldUpdateAvailability ? { lastAvailabilityCheck: new Date() } : {}),
+        },
+        include: {
+          photos: true,
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              role: true,
+              avatarUrl: true,
+              idVerified: true,
+              phoneVerified: true,
+            },
           },
         },
-      },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          actorRole: role,
+          eventType: 'property.updated',
+          entityType: 'property',
+          entityId: propertyId,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+        },
+        tx,
+      );
+
+      return prop;
     });
 
-    await this.audit.record({
-      actorId: userId,
-      actorRole: role,
-      eventType: 'property.updated',
-      entityType: 'property',
-      entityId: propertyId,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-    });
-
-    return this.toDetail(updated as PropertyWithPhotosAndOwner);
+    this.clearSearchCache();
+    this.enqueueReindexSafely(updated.id, 'upsert');
+    return this.toDetail(updated as PropertyWithPhotosAndOwner, true);
   }
 
   async deleteProperty(
@@ -381,6 +536,9 @@ export class PropertiesService {
       ipAddress: meta?.ipAddress,
       requestId: meta?.requestId,
     });
+
+    this.clearSearchCache();
+    this.enqueueReindexSafely(propertyId, 'delete');
   }
 
   async getPropertyById(
@@ -424,10 +582,19 @@ export class PropertiesService {
       }
     }
 
-    return this.toDetail(prop as PropertyWithPhotosAndOwner);
+    return this.toDetail(
+      prop as PropertyWithPhotosAndOwner,
+      callerId === prop.ownerId || callerRole === 'admin',
+    );
   }
 
   async searchProperties(query: SearchPropertiesQueryDto): Promise<PaginatedPropertiesResponseDto> {
+    const cacheKey = this.getSearchCacheKey(query);
+    const cached = this.searchCache.get(cacheKey);
+    if (cached) {
+      return JSON.parse(JSON.stringify(cached));
+    }
+
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(50, Math.max(1, query.limit ?? 20));
     const skip = (page - 1) * limit;
@@ -472,11 +639,23 @@ export class PropertiesService {
         orderBy,
         skip,
         take: limit,
-        include: { photos: true },
+        include: {
+          photos: {
+            select: {
+              id: true,
+              propertyId: true,
+              photoUrl: true,
+              roomTag: true,
+              isPrimary: true,
+              sortOrder: true,
+              createdAt: true,
+            },
+          },
+        },
       }),
     ]);
 
-    return {
+    const result: PaginatedPropertiesResponseDto = {
       data: items.map((item) => this.toListItem(item)),
       pagination: {
         total,
@@ -486,15 +665,41 @@ export class PropertiesService {
         hasNext: page * limit < total,
       },
     };
+
+    this.searchCache.set(cacheKey, JSON.parse(JSON.stringify(result)));
+
+    return result;
   }
 
   async getMyProperties(ownerId: string): Promise<PropertyListItemDto[]> {
     const items = await this.prisma.property.findMany({
       where: { ownerId },
       orderBy: { createdAt: 'desc' },
+      take: 100,
       include: { photos: true },
     });
     return items.map((item) => this.toListItem(item));
+  }
+
+  async getAllPropertiesForAdmin(): Promise<PropertyDetailDto[]> {
+    const items = await this.prisma.property.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        photos: { orderBy: { sortOrder: 'asc' } },
+        owner: {
+          select: {
+            id: true,
+            fullName: true,
+            role: true,
+            avatarUrl: true,
+            idVerified: true,
+            phoneVerified: true,
+          },
+        },
+      },
+    });
+    return items.map((item) => this.toDetail(item as PropertyWithPhotosAndOwner, true));
   }
 
   async moderateProperty(
@@ -514,40 +719,49 @@ export class PropertiesService {
       });
     }
 
-    const updated = await this.prisma.property.update({
-      where: { id: propertyId },
-      data: {
-        status: dto.status as PrismaModerationStatus,
-        moderationReason: dto.reason ?? null,
-      },
-      include: {
-        photos: true,
-        owner: {
-          select: {
-            id: true,
-            fullName: true,
-            role: true,
-            avatarUrl: true,
-            idVerified: true,
-            phoneVerified: true,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const prop = await tx.property.update({
+        where: { id: propertyId },
+        data: {
+          status: dto.status as PrismaModerationStatus,
+          moderationReason: dto.reason ?? null,
+        },
+        include: {
+          photos: true,
+          owner: {
+            select: {
+              id: true,
+              fullName: true,
+              role: true,
+              avatarUrl: true,
+              idVerified: true,
+              phoneVerified: true,
+            },
           },
         },
-      },
+      });
+
+      await this.audit.record(
+        {
+          actorId: adminId,
+          actorRole: 'admin',
+          eventType: 'property.moderated',
+          entityType: 'property',
+          entityId: propertyId,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { status: dto.status, reason: dto.reason },
+        },
+        tx,
+      );
+
+      return prop;
     });
 
-    await this.audit.record({
-      actorId: adminId,
-      actorRole: 'admin',
-      eventType: 'property.moderated',
-      entityType: 'property',
-      entityId: propertyId,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { status: dto.status, reason: dto.reason },
-    });
-
-    return this.toDetail(updated as PropertyWithPhotosAndOwner);
+    this.clearSearchCache();
+    this.enqueueReindexSafely(updated.id, updated.status === 'active' ? 'upsert' : 'delete');
+    return this.toDetail(updated as PropertyWithPhotosAndOwner, true);
   }
 
   async submitVerification(
@@ -671,47 +885,56 @@ export class PropertiesService {
         ? new Date(Date.now() + dto.expiresInDays * 24 * 60 * 60 * 1000)
         : null;
 
-    const updated = await this.prisma.propertyVerification.update({
-      where: { propertyId },
-      data: {
-        status,
-        reviewedBy: adminId,
-        reviewNotes: dto.reviewNotes,
-        rejectionReason: isApprove
-          ? null
-          : (dto.rejectionReason ?? 'Document rejected upon review.'),
-        reviewedAt: new Date(),
-        expiresAt,
-      },
-    });
-
-    // Notify owner
-    await this.prisma.userNotification.create({
-      data: {
-        userId: v.submittedBy,
-        category: 'property_verification',
-        title: `Property Verification ${isApprove ? 'Approved' : 'Rejected'}`,
-        body: isApprove
-          ? `Your verification for "${v.property.title}" has been approved. The property now displays a Verified badge!`
-          : `Your verification for "${v.property.title}" was rejected: ${dto.rejectionReason ?? 'Please re-upload valid documents.'}`,
-        targetUrl: `/property/${propertyId}`,
-        metadata: {
-          propertyId,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const next = await tx.propertyVerification.update({
+        where: { propertyId },
+        data: {
           status,
+          reviewedBy: adminId,
           reviewNotes: dto.reviewNotes,
+          rejectionReason: isApprove
+            ? null
+            : (dto.rejectionReason ?? 'Document rejected upon review.'),
+          reviewedAt: new Date(),
+          expiresAt,
         },
-      },
+      });
+
+      // Notify owner
+      await tx.userNotification.create({
+        data: {
+          userId: v.submittedBy,
+          category: 'property_verification',
+          title: `Property Verification ${isApprove ? 'Approved' : 'Rejected'}`,
+          body: isApprove
+            ? `Your verification for "${v.property.title}" has been approved. The property now displays a Verified badge!`
+            : `Your verification for "${v.property.title}" was rejected: ${dto.rejectionReason ?? 'Please re-upload valid documents.'}`,
+          targetUrl: `/property/${propertyId}`,
+          metadata: {
+            propertyId,
+            status,
+            reviewNotes: dto.reviewNotes,
+          },
+        },
+      });
+
+      await this.audit.record(
+        {
+          actorId: adminId,
+          actorRole: 'admin',
+          eventType: 'property.verification_reviewed',
+          entityType: 'property_verification',
+          entityId: next.id,
+          outcome: 'success',
+          metadata: { propertyId, action: dto.action, status },
+        },
+        tx,
+      );
+
+      return next;
     });
 
-    await this.audit.record({
-      actorId: adminId,
-      actorRole: 'admin',
-      eventType: 'property.verification_reviewed',
-      entityType: 'property_verification',
-      entityId: updated.id,
-      outcome: 'success',
-      metadata: { propertyId, action: dto.action, status },
-    });
+    this.clearSearchCache();
 
     return this.mapVerificationToDto(updated);
   }

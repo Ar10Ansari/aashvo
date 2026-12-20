@@ -349,7 +349,7 @@ export interface InquiryItem {
 
 export interface CreateAgreementInput {
   propertyId?: string;
-  landlordId: string;
+  landlordId?: string;
   tenantId: string;
   monthlyRent: number;
   securityDeposit: number;
@@ -385,7 +385,7 @@ export interface AgreementView {
 // ==================== RENT PAYMENTS ====================
 
 export interface CreatePaymentRecordInput {
-  agreementId: string;
+  agreementId?: string;
   payerId: string;
   recipientId: string;
   amount: number;
@@ -421,6 +421,10 @@ export interface CreateInspectionInput {
   conditionRating: number;
   damageNotes?: string;
   photoUrls?: string[];
+  meterReadings?: Record<string, any>;
+  inventory?: any[];
+  keyHandoverConfirmed?: boolean;
+  depositConfirmed?: boolean;
 }
 
 export interface InspectionView {
@@ -433,6 +437,10 @@ export interface InspectionView {
   conditionRating: number;
   damageNotes: string | null;
   photoUrls: string[];
+  meterReadings?: Record<string, any>;
+  inventory?: any[];
+  keyHandoverConfirmed?: boolean;
+  depositConfirmed?: boolean;
   acknowledgedByCounterparty: boolean;
   acknowledgedAt: string | null;
   createdAt: string;

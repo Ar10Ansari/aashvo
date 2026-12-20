@@ -1,0 +1,44 @@
+name: AI Service CI
+
+on:
+  push:
+    branches: [master, infra/neon-staging, feat/cto-platform-stabilization, 'feat/**']
+    paths:
+      - 'apps/ai/**'
+      - '.github/workflows/ai-ci.yml'
+  pull_request:
+    branches: [master, infra/neon-staging, feat/cto-platform-stabilization]
+    paths:
+      - 'apps/ai/**'
+      - '.github/workflows/ai-ci.yml'
+
+jobs:
+  ai-verify:
+    name: FastAPI Lint, Typecheck, Unit Tests & Offline Evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/ai
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.13'
+          enable-cache: true
+
+      - name: Install AI dependencies
+        run: uv sync --extra dev
+
+      - name: Run Ruff lint checks
+        run: uv run ruff check app tests
+
+      - name: Run MyPy static type checks
+        run: uv run mypy app
+
+      - name: Run Pytest suite
+        run: uv run pytest -v
+
+      - name: Run Offline AI Evaluation Gate
+        run: uv run python -m app.evals.run_eval

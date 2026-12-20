@@ -58,17 +58,6 @@ export interface PhoneOtpVerification {
   userId: string;
 }
 
-export interface OtpStateRecord {
-  code: string;
-  expiresAt: number;
-  attemptsRemaining: number;
-  lastSentAt: number;
-  sendCountInWindow: number;
-}
-
-// In-memory security state stores for server-side evaluation simulation
-const activeOtpSessions = new Map<string, OtpStateRecord>();
-const verifiedPhoneRegistry = new Set<string>(); // Stores trusted user IDs with confirmed phone numbers
 const registeredUserDirectory = new Map<string, { user: User; emailConfirmed: boolean }>();
 
 /**
@@ -98,7 +87,7 @@ export function isValidPassword(password: string): { valid: boolean; reason?: st
 export async function initiateGoogleOAuth(options: OAuthInitiateOptions): Promise<OAuthInitiateResult> {
   const { redirectTo, allowedOrigins } = options;
 
-  let redirectOrigin = '';
+  let redirectOrigin: string;
   try {
     redirectOrigin = new URL(redirectTo).origin;
   } catch {
@@ -321,7 +310,7 @@ export function evaluateActionEligibility(
 
   const missing: string[] = [];
   let requiresPhone = false;
-  let requiresEmail = true;
+  const requiresEmail = true;
   let requiresFamily = false;
 
   // Rule: Suspended accounts cannot perform actions
@@ -345,7 +334,7 @@ export function evaluateActionEligibility(
     // Phone verification required for inquiry submission if mandated by property or policy
     if (context?.requiresHostPhoneVerified !== false) {
       requiresPhone = true;
-      if (!user.phoneVerified && !verifiedPhoneRegistry.has(user.id)) {
+      if (!user.phoneVerified) {
         missing.push('Phone verification required before submitting inquiry to verified listing.');
       }
     }
@@ -362,7 +351,7 @@ export function evaluateActionEligibility(
   // Workflow: Create Property Listing
   if (action === 'create_listing' || action === 'create_family_stay') {
     requiresPhone = true;
-    if (!user.phoneVerified && !verifiedPhoneRegistry.has(user.id)) {
+    if (!user.phoneVerified) {
       missing.push('Phone verification required before publishing a listing.');
     }
 
@@ -400,97 +389,93 @@ export function evaluateActionEligibility(
 }
 
 /**
- * Server-side Phone OTP Dispatcher with Rate Limiting and State Tracking
+ * Server-backed Phone OTP Dispatcher (NestJS /auth/phone-otp/request)
+ * Generates CSPRNG 6-digit OTPs, hashes them inside phone_otp_challenges,
+ * enforces cooldown & hourly quotas, and sends via configured SMS provider.
  */
-export function requestPhoneOtp(request: PhoneOtpRequest): { success: boolean; message: string; cooldownSeconds?: number } {
-  const { phoneNumber, userId: _userId } = request;
-
-  // Validate Indian phone format (+91 or 10-digit standard)
-  const cleanPhone = phoneNumber.replace(/\s+/g, '');
+export async function requestPhoneOtp(request: PhoneOtpRequest): Promise<{
+  success: boolean;
+  message: string;
+  cooldownSeconds?: number;
+  maskedPhone?: string;
+}> {
+  const cleanPhone = request.phoneNumber.replace(/[\s()-]+/g, '');
   if (!/^(\+91)?[6-9]\d{9}$/.test(cleanPhone)) {
-    return { success: false, message: 'Invalid phone number format. Please provide a valid 10-digit Indian mobile number.' };
-  }
-
-  const now = Date.now();
-  const existingSession = activeOtpSessions.get(phoneNumber);
-
-  // Rate Limiting: 60-second cooldown between requests
-  if (existingSession && now - existingSession.lastSentAt < 60000) {
-    const remaining = Math.ceil((60000 - (now - existingSession.lastSentAt)) / 1000);
     return {
       success: false,
-      message: `Rate limit: Please wait ${remaining}s before requesting a new code.`,
-      cooldownSeconds: remaining,
+      message: 'Invalid phone number format. Please provide a valid 10-digit Indian mobile number.',
     };
   }
 
-  // Rate Limiting: Max 4 requests per hour per number
-  if (existingSession && existingSession.sendCountInWindow >= 4 && now - existingSession.lastSentAt < 3600000) {
+  try {
+    const res = await apiClient.post<{
+      success: boolean;
+      message: string;
+      cooldownSeconds?: number;
+      maskedPhone?: string;
+    }>('/auth/phone-otp/request', { phoneNumber: cleanPhone });
+
+    return {
+      success: Boolean(res.success),
+      message: res.message,
+      cooldownSeconds: res.cooldownSeconds,
+      maskedPhone: res.maskedPhone,
+    };
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      const details = err.details as { cooldownSeconds?: number } | undefined;
+      return {
+        success: false,
+        message: err.message,
+        cooldownSeconds: details?.cooldownSeconds,
+      };
+    }
     return {
       success: false,
-      message: 'Too many OTP requests for this number. Please try again after 1 hour.',
+      message: err instanceof Error ? err.message : 'Unable to send phone OTP.',
     };
   }
-
-  // Generate 6-digit cryptographic OTP (deterministic simulation)
-  const code = '654321'; // Simulated OTP for local test environments
-  const sendCount = existingSession && now - existingSession.lastSentAt < 3600000
-    ? existingSession.sendCountInWindow + 1
-    : 1;
-
-  activeOtpSessions.set(phoneNumber, {
-    code,
-    expiresAt: now + 10 * 60 * 1000, // 10 minutes expiry
-    attemptsRemaining: 5, // Max 5 verification attempts
-    lastSentAt: now,
-    sendCountInWindow: sendCount,
-  });
-
-  return {
-    success: true,
-    message: 'OTP sent successfully via SMS gateway.',
-    cooldownSeconds: 60,
-  };
 }
 
 /**
- * Server-side Phone OTP Verifier with Brute-Force Defense
+ * Server-backed Phone OTP Verifier (NestJS /auth/phone-otp/verify)
+ * Enforces single-use constant-time verification and attempt limits on PostgreSQL.
  */
-export function verifyPhoneOtp(params: PhoneOtpVerification): { success: boolean; message: string } {
-  const { phoneNumber, otpCode, userId } = params;
-  const session = activeOtpSessions.get(phoneNumber);
-
-  if (!session) {
-    return { success: false, message: 'No active OTP verification session found for this number.' };
+export async function verifyPhoneOtp(params: PhoneOtpVerification): Promise<{
+  success: boolean;
+  message: string;
+  phoneVerified?: boolean;
+  phoneNumber?: string;
+}> {
+  const cleanPhone = params.phoneNumber.replace(/[\s()-]+/g, '');
+  const trimmedCode = params.otpCode.trim();
+  if (!/^\d{6}$/.test(trimmedCode)) {
+    return { success: false, message: 'OTP must be a valid 6-digit numeric code.' };
   }
 
-  const now = Date.now();
-  if (now > session.expiresAt) {
-    activeOtpSessions.delete(phoneNumber);
-    return { success: false, message: 'OTP has expired. Please request a new code.' };
-  }
+  try {
+    const res = await apiClient.post<{
+      success: boolean;
+      message: string;
+      phoneVerified?: boolean;
+      phoneNumber?: string;
+    }>('/auth/phone-otp/verify', {
+      phoneNumber: cleanPhone,
+      otpCode: trimmedCode,
+    });
 
-  if (session.attemptsRemaining <= 0) {
-    activeOtpSessions.delete(phoneNumber);
-    return { success: false, message: 'Maximum verification attempts exceeded. Please request a fresh OTP.' };
-  }
-
-  if (session.code !== otpCode.trim()) {
-    session.attemptsRemaining -= 1;
+    return {
+      success: Boolean(res.success),
+      message: res.message,
+      phoneVerified: res.phoneVerified,
+      phoneNumber: res.phoneNumber,
+    };
+  } catch (err: unknown) {
     return {
       success: false,
-      message: `Invalid OTP code. ${session.attemptsRemaining} attempt(s) remaining.`,
+      message: err instanceof Error ? err.message : 'Phone OTP verification failed.',
     };
   }
-
-  // Success: Register verified status on server-trusted registry
-  verifiedPhoneRegistry.add(userId);
-  activeOtpSessions.delete(phoneNumber);
-
-  return {
-    success: true,
-    message: 'Phone number verified successfully.',
-  };
 }
 
 /**
@@ -955,30 +940,45 @@ export async function signInWithGoogleBackend(idToken: string): Promise<{
 
 export async function signUpWithBackend(
   params: EmailSignUpParams,
-  accountType: 'renter' | 'owner' = 'renter'
+  accountType: 'renter' | 'owner' = 'renter',
+  turnstileToken?: string | null,
 ): Promise<{
   success: boolean;
   user?: User;
   error?: string;
 }> {
   try {
-    const data = await apiClient.post<{
-      accessToken: string;
-      expiresIn: number;
-      user: {
-        id: string;
-        email: string;
-        role: string;
-        accountStatus: string;
-        emailVerified: boolean;
-        phoneVerified: boolean;
-      };
-    }>('/auth/register', {
+    const reqPayload = {
       email: params.email.trim().toLowerCase(),
       password: params.password,
       fullName: params.fullName.trim(),
       accountType,
-    });
+    };
+    const data = turnstileToken
+      ? await apiClient.post<{
+          accessToken: string;
+          expiresIn: number;
+          user: {
+            id: string;
+            email: string;
+            role: string;
+            accountStatus: string;
+            emailVerified: boolean;
+            phoneVerified: boolean;
+          };
+        }>('/auth/register', reqPayload, { headers: { 'x-cf-turnstile-response': turnstileToken } })
+      : await apiClient.post<{
+          accessToken: string;
+          expiresIn: number;
+          user: {
+            id: string;
+            email: string;
+            role: string;
+            accountStatus: string;
+            emailVerified: boolean;
+            phoneVerified: boolean;
+          };
+        }>('/auth/register', reqPayload);
 
     apiClient.setAccessToken(data.accessToken, (data as { refreshToken?: string }).refreshToken);
 
@@ -1022,9 +1022,19 @@ export async function signOutAllWithBackend(): Promise<{ success: boolean; error
   return { success: true };
 }
 
-export async function forgotPasswordWithBackend(email: string): Promise<{ success: boolean; error?: string }> {
+export async function forgotPasswordWithBackend(
+  email: string,
+  turnstileToken?: string | null,
+): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiClient.post('/auth/forgot-password', { email: email.trim().toLowerCase() });
+    const payload = { email: email.trim().toLowerCase() };
+    if (turnstileToken) {
+      await apiClient.post('/auth/forgot-password', payload, {
+        headers: { 'x-cf-turnstile-response': turnstileToken },
+      });
+    } else {
+      await apiClient.post('/auth/forgot-password', payload);
+    }
     return { success: true };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to request password reset';

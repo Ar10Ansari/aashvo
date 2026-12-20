@@ -11,6 +11,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditService } from '../audit/audit.module';
@@ -35,7 +36,7 @@ export class DisputesService {
   private generateDisputeNumber(): string {
     const now = new Date();
     const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const rand = randomBytes(4).toString('hex').toUpperCase();
     return `DSP-${ym}-${rand}`;
   }
 
@@ -114,66 +115,87 @@ export class DisputesService {
       });
     }
 
-    // Check partial unique index constraint: uq_active_dispute_per_agreement_type
-    const activeDispute = await this.prisma.rentalDispute.findFirst({
-      where: {
-        agreementId: dto.agreementId,
-        disputeType: dto.disputeType,
-        status: { in: ['open', 'under_review'] },
-      },
-    });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const disputeNumber = this.generateDisputeNumber();
+      try {
+        const dispute = await this.prisma.$transaction(async (tx) => {
+          const activeDispute = await tx.rentalDispute.findFirst({
+            where: {
+              agreementId: dto.agreementId,
+              disputeType: dto.disputeType,
+              status: { in: ['open', 'under_review'] },
+            },
+          });
 
-    if (activeDispute) {
-      throw new ConflictException({
-        code: ERROR_CODES.DUPLICATE_ACTIVE_DISPUTE,
-        message: `An active dispute of type '${dto.disputeType}' already exists for this agreement (${activeDispute.disputeNumber})`,
-      });
-    }
+          if (activeDispute) {
+            throw new ConflictException({
+              code: ERROR_CODES.DUPLICATE_ACTIVE_DISPUTE,
+              message: `An active dispute of type '${dto.disputeType}' already exists for this agreement (${activeDispute.disputeNumber})`,
+            });
+          }
 
-    const disputeNumber = this.generateDisputeNumber();
+          const created = await tx.rentalDispute.create({
+            data: {
+              disputeNumber,
+              agreementId: dto.agreementId,
+              initiatorId,
+              respondentId,
+              disputeType: dto.disputeType,
+              disputedAmount: new Prisma.Decimal(dto.disputedAmount ?? 0),
+              title: dto.title.trim(),
+              description: dto.description.trim(),
+              status: 'open',
+              evidenceUrls: dto.evidenceUrls ?? [],
+            },
+            include: {
+              initiator: { select: { fullName: true } },
+              respondent: { select: { fullName: true } },
+            },
+          });
 
-    try {
-      const dispute = await this.prisma.rentalDispute.create({
-        data: {
-          disputeNumber,
-          agreementId: dto.agreementId,
-          initiatorId,
-          respondentId,
-          disputeType: dto.disputeType,
-          disputedAmount: new Prisma.Decimal(dto.disputedAmount ?? 0),
-          title: dto.title,
-          description: dto.description,
-          status: 'open',
-          evidenceUrls: dto.evidenceUrls ?? [],
-        },
-        include: {
-          initiator: { select: { fullName: true } },
-          respondent: { select: { fullName: true } },
-        },
-      });
+          await this.audit.record(
+            {
+              eventType: 'dispute.created',
+              entityType: 'rental_dispute',
+              entityId: created.id,
+              actorId: callerUserId,
+              actorRole: callerRole,
+              outcome: 'success',
+              ipAddress: meta?.ipAddress,
+              requestId: meta?.requestId,
+              metadata: { id: created.id, disputeNumber, disputeType: dto.disputeType },
+            },
+            tx,
+          );
 
-      await this.audit.record({
-        eventType: 'dispute.created',
-        entityType: 'rental_dispute',
-        entityId: dispute.id,
-        actorId: callerUserId,
-        actorRole: callerRole,
-        outcome: 'success',
-        ipAddress: meta?.ipAddress,
-        requestId: meta?.requestId,
-        metadata: { id: dispute.id, disputeNumber, disputeType: dto.disputeType },
-      });
-
-      return this.mapDisputeToDto(dispute);
-    } catch (err: unknown) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new ConflictException({
-          code: ERROR_CODES.DUPLICATE_ACTIVE_DISPUTE,
-          message: 'An active dispute of this type already exists for this agreement',
+          return created;
         });
+
+        return this.mapDisputeToDto(dispute);
+      } catch (err: unknown) {
+        if (err instanceof ConflictException) {
+          throw err;
+        }
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          const target = Array.isArray(err.meta?.target)
+            ? err.meta.target.join(',')
+            : String(err.meta?.target ?? '');
+          if (target.includes('dispute_number') && attempt < 2) {
+            continue;
+          }
+          throw new ConflictException({
+            code: ERROR_CODES.DUPLICATE_ACTIVE_DISPUTE,
+            message: 'An active dispute of this type already exists for this agreement',
+          });
+        }
+        throw err;
       }
-      throw err;
     }
+
+    throw new ConflictException({
+      code: ERROR_CODES.DUPLICATE_ACTIVE_DISPUTE,
+      message: 'Could not allocate unique dispute number; please retry',
+    });
   }
 
   async getMyDisputes(callerUserId: string): Promise<DisputeResponseDto[]> {
@@ -186,6 +208,7 @@ export class DisputesService {
         respondent: { select: { fullName: true } },
       },
       orderBy: { createdAt: 'desc' },
+      take: 100,
     });
 
     return disputes.map((d) => this.mapDisputeToDto(d));
@@ -236,42 +259,72 @@ export class DisputesService {
       });
     }
 
-    const existing = await this.prisma.rentalDispute.findUnique({
-      where: { id },
-    });
-
-    if (!existing) {
-      throw new NotFoundException({
-        code: ERROR_CODES.DISPUTE_NOT_FOUND,
-        message: `Dispute ${id} not found`,
+    if (dto.status === 'open') {
+      throw new BadRequestException({
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Cannot transition a dispute back to open status',
       });
     }
 
-    const resolvedAt = new Date();
-    const updated = await this.prisma.rentalDispute.update({
-      where: { id },
-      data: {
-        status: dto.status,
-        resolutionSummary: dto.resolutionSummary,
-        assignedModeratorId: callerUserId,
-        resolvedAt,
-      },
-      include: {
-        initiator: { select: { fullName: true } },
-        respondent: { select: { fullName: true } },
-      },
-    });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.rentalDispute.findUnique({
+        where: { id },
+      });
 
-    await this.audit.record({
-      eventType: 'dispute.resolved',
-      entityType: 'rental_dispute',
-      entityId: id,
-      actorId: callerUserId,
-      actorRole: callerRole,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { beforeStatus: existing.status, afterStatus: updated.status, resolutionSummary: dto.resolutionSummary },
+      if (!existing) {
+        throw new NotFoundException({
+          code: ERROR_CODES.DISPUTE_NOT_FOUND,
+          message: `Dispute ${id} not found`,
+        });
+      }
+
+      if (existing.status !== 'open' && existing.status !== 'under_review') {
+        throw new BadRequestException({
+          code: ERROR_CODES.BAD_REQUEST,
+          message: `Dispute ${existing.disputeNumber} is already finalized with status "${existing.status}"`,
+        });
+      }
+
+      const isFinalResolution =
+        dto.status === 'resolved_landlord' ||
+        dto.status === 'resolved_tenant' ||
+        dto.status === 'dismissed';
+      const resolvedAt = isFinalResolution ? new Date() : existing.resolvedAt;
+
+      const record = await tx.rentalDispute.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          resolutionSummary: dto.resolutionSummary.trim(),
+          assignedModeratorId: callerUserId,
+          resolvedAt,
+        },
+        include: {
+          initiator: { select: { fullName: true } },
+          respondent: { select: { fullName: true } },
+        },
+      });
+
+      await this.audit.record(
+        {
+          eventType: 'dispute.resolved',
+          entityType: 'rental_dispute',
+          entityId: id,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            beforeStatus: existing.status,
+            afterStatus: record.status,
+            resolutionSummary: dto.resolutionSummary.trim(),
+          },
+        },
+        tx,
+      );
+
+      return record;
     });
 
     return this.mapDisputeToDto(updated);

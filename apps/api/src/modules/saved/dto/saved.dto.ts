@@ -1,6 +1,6 @@
 import { SAVED_ITEM_TYPES, type SavedItemType } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateSavedItemDto {
   @ApiProperty({
@@ -26,6 +26,7 @@ export class CreateSavedItemDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   notes?: string;
 }
 

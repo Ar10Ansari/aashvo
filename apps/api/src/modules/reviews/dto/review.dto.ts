@@ -14,7 +14,9 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateTenancyReviewDto {
@@ -57,10 +59,13 @@ export class CreateTenancyReviewDto {
   @ApiPropertyOptional({ example: 'Great stay and responsive landlord' })
   @IsOptional()
   @IsString()
+  @MaxLength(160)
   reviewTitle?: string;
 
   @ApiProperty({ example: 'The property was clean, repairs were handled promptly, and the deposit was refunded in full.' })
   @IsString()
+  @MinLength(5)
+  @MaxLength(4000)
   reviewContent!: string;
 
   @ApiPropertyOptional({ example: true })

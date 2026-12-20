@@ -12,7 +12,10 @@ import {
   User,
   Info,
   UserX,
+  Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
+import { connectService } from '../../services/connectService';
 
 interface ConnectChatThreadProps {
   match: ConnectMatchItem;
@@ -44,9 +47,31 @@ export const ConnectChatThread: React.FC<ConnectChatThreadProps> = ({
   const [reportReason, setReportReason] = useState('Inappropriate communication');
   const [reportDetails, setReportDetails] = useState('');
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
+  const [icebreakers, setIcebreakers] = useState<string[]>([]);
+  const [tradeoffs, setTradeoffs] = useState<string[]>([]);
+  const [showInsights, setShowInsights] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { partner } = match;
+  const hasAdvancePaymentWarning =
+    /(?:upi|paytm|gpay|phonepe|token\s+money|advance\s+deposit|transfer\s+before\s+visit|booking\s+amount)/i.test(
+      inputText,
+    );
+
+  useEffect(() => {
+    let active = true;
+    connectService
+      .getCandidateInsights(partner.userId)
+      .then((res) => {
+        if (!active) return;
+        setIcebreakers(res.icebreakers ?? []);
+        setTradeoffs(res.tradeoffs ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [partner.userId]);
 
   // Auto-scroll to bottom on message updates
   useEffect(() => {
@@ -208,13 +233,53 @@ export const ConnectChatThread: React.FC<ConnectChatThreadProps> = ({
         </div>
       </div>
 
-      {/* Safety Notice Banner */}
-      <div className="bg-sand-50/70 border-b border-sand-200/50 px-4 py-2 flex items-center space-x-2 text-[11px] text-charcoal-600">
-        <Info className="w-3.5 h-3.5 text-forest-700 flex-shrink-0" />
-        <span className="truncate">
-          Keep conversations on Aashvo. Never pay deposits before in-person visits.
-        </span>
+      {/* Safety Notice Banner + Match Insights Toggle */}
+      <div className="bg-sand-50/70 border-b border-sand-200/50 px-4 py-2 flex items-center justify-between gap-2 text-[11px] text-charcoal-600">
+        <div className="flex items-center space-x-2 min-w-0">
+          <Info className="w-3.5 h-3.5 text-forest-700 flex-shrink-0" />
+          <span className="truncate">
+            Keep conversations on Aashvo. Never pay deposits before in-person visits.
+          </span>
+        </div>
+        {(icebreakers.length > 0 || tradeoffs.length > 0) && (
+          <button
+            type="button"
+            onClick={() => setShowInsights((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-charcoal-200 text-forest-800 font-semibold shrink-0 hover:bg-forest-50"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{showInsights ? 'Hide Tips' : 'Icebreakers'}</span>
+          </button>
+        )}
       </div>
+
+      {showInsights && (
+        <div className="bg-white border-b border-charcoal-200/70 px-4 py-2.5 space-y-2 text-[11px]">
+          {tradeoffs.length > 0 && (
+            <div className="text-amber-800 bg-amber-50/80 border border-amber-200/70 rounded-xl px-2.5 py-1.5">
+              <span className="font-semibold">Lifestyle check: </span>
+              <span>{tradeoffs.join(' · ')}</span>
+            </div>
+          )}
+          {icebreakers.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {icebreakers.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => {
+                    setInputText(prompt);
+                    setShowInsights(false);
+                  }}
+                  className="text-left px-2.5 py-1 rounded-xl bg-ivory-100 hover:bg-forest-50 text-charcoal-700 hover:text-forest-900 border border-charcoal-200/80 transition-colors"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Messages Scroll Area */}
       <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#FAF8F5]">
@@ -265,6 +330,18 @@ export const ConnectChatThread: React.FC<ConnectChatThreadProps> = ({
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {hasAdvancePaymentWarning && (
+        <div
+          role="alert"
+          className="px-4 py-2 bg-rose-50 border-t border-rose-200 flex items-center gap-2 text-[11px] text-rose-900"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+          <span>
+            Scam protection: Avoid sharing UPI handles or transferring advance/token money before seeing the flat in person.
+          </span>
+        </div>
+      )}
 
       {/* Message Input Box */}
       <form

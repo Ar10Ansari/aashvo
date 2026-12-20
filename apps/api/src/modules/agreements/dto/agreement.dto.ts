@@ -15,7 +15,9 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -24,6 +26,14 @@ export class CreateAgreementDto {
   @IsOptional()
   @IsUUID('4')
   propertyId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Landlord ID (required only when an admin creates an agreement without a propertyId)',
+    example: '12e0bf54-8c08-4177-bb89-53b0a2bfce70',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  landlordId?: string;
 
   @ApiProperty({ example: '85e0bf54-8c08-4177-bb89-53b0a2bfce70' })
   @IsUUID('4')
@@ -50,12 +60,14 @@ export class CreateAgreementDto {
 
   @ApiPropertyOptional({ example: 'https://storage.aashvo.com/agreements/sample-lease.pdf' })
   @IsOptional()
-  @IsString()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   documentUrl?: string;
 
   @ApiPropertyOptional({ example: 'Standard 11-month lease agreement with 2 months security deposit.' })
   @IsOptional()
   @IsString()
+  @MaxLength(5000)
   termsSummary?: string;
 }
 
@@ -89,17 +101,20 @@ export class CreatePaymentRecordDto {
 
   @ApiPropertyOptional({ example: 'https://storage.aashvo.com/receipts/txn_12345.pdf' })
   @IsOptional()
-  @IsString()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(1024)
   receiptUrl?: string;
 
   @ApiPropertyOptional({ example: 'UPI-REF-20261205987654' })
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   transactionReference?: string;
 
   @ApiPropertyOptional({ example: 'Rent payment for December 2026' })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   notes?: string;
 }
 

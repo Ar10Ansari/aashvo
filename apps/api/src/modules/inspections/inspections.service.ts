@@ -4,6 +4,7 @@ import {
   type UserRole,
 } from '@aashvo/contracts';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -92,50 +93,65 @@ export class InspectionsService {
       });
     }
 
-    const inspection = await this.prisma.propertyInspection.create({
-      data: {
-        agreementId: dto.agreementId,
-        inspectionType: dto.inspectionType,
-        conductedBy: callerUserId,
-        inspectionDate: new Date(dto.inspectionDate),
-        roomName: dto.roomName,
-        conditionRating: dto.conditionRating,
-        damageNotes: dto.damageNotes,
-        photoUrls: dto.photoUrls ?? [],
-        meterReadings: dto.meterReadings ?? {},
-        inventory: dto.inventory ?? [],
-        keyHandoverConfirmed: dto.keyHandoverConfirmed ?? false,
-        depositConfirmed: dto.depositConfirmed ?? false,
-      },
-      include: {
-        conductor: { select: { fullName: true } },
-      },
-    });
+    const inspectionDate = new Date(dto.inspectionDate);
+    if (isNaN(inspectionDate.getTime())) {
+      throw new BadRequestException({
+        code: ERROR_CODES.BAD_REQUEST,
+        message: 'Invalid inspectionDate',
+      });
+    }
 
-    // Notify counterparty
-    const counterpartyId =
-      agreement.landlordId === callerUserId ? agreement.tenantId : agreement.landlordId;
-    await this.prisma.userNotification.create({
-      data: {
-        userId: counterpartyId,
-        category: 'inspection_update',
-        title: `Move-In Checklist Created (${dto.roomName})`,
-        body: `A new ${dto.inspectionType.replace('_', ' ')} checklist was submitted for your agreement and is ready for your digital acknowledgement.`,
-        targetUrl: '/my-activity/inspections',
-        metadata: { inspectionId: inspection.id, agreementId: dto.agreementId },
-      },
-    });
+    const inspection = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.propertyInspection.create({
+        data: {
+          agreementId: dto.agreementId,
+          inspectionType: dto.inspectionType,
+          conductedBy: callerUserId,
+          inspectionDate,
+          roomName: dto.roomName.trim(),
+          conditionRating: dto.conditionRating,
+          damageNotes: dto.damageNotes?.trim(),
+          photoUrls: dto.photoUrls ?? [],
+          meterReadings: dto.meterReadings ?? {},
+          inventory: dto.inventory ?? [],
+          keyHandoverConfirmed: dto.keyHandoverConfirmed ?? false,
+          depositConfirmed: dto.depositConfirmed ?? false,
+        },
+        include: {
+          conductor: { select: { fullName: true } },
+        },
+      });
 
-    await this.audit.record({
-      eventType: 'inspection.created',
-      entityType: 'property_inspection',
-      entityId: inspection.id,
-      actorId: callerUserId,
-      actorRole: callerRole,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { id: inspection.id, agreementId: dto.agreementId, rating: dto.conditionRating },
+      // Notify counterparty
+      const counterpartyId =
+        agreement.landlordId === callerUserId ? agreement.tenantId : agreement.landlordId;
+      await tx.userNotification.create({
+        data: {
+          userId: counterpartyId,
+          category: 'inspection_update',
+          title: `Move-In Checklist Created (${dto.roomName.trim()})`,
+          body: `A new ${dto.inspectionType.replace('_', ' ')} checklist was submitted for your agreement and is ready for your digital acknowledgement.`,
+          targetUrl: '/my-activity/inspections',
+          metadata: { inspectionId: created.id, agreementId: dto.agreementId },
+        },
+      });
+
+      await this.audit.record(
+        {
+          eventType: 'inspection.created',
+          entityType: 'property_inspection',
+          entityId: created.id,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { id: created.id, agreementId: dto.agreementId, rating: dto.conditionRating },
+        },
+        tx,
+      );
+
+      return created;
     });
 
     return this.mapInspectionToDto(inspection);
@@ -171,6 +187,7 @@ export class InspectionsService {
         conductor: { select: { fullName: true } },
       },
       orderBy: { inspectionDate: 'desc' },
+      take: 100,
     });
 
     return inspections.map((i) => this.mapInspectionToDto(i));
@@ -182,68 +199,90 @@ export class InspectionsService {
     callerRole: UserRole,
     meta?: CallMeta,
   ): Promise<InspectionResponseDto> {
-    const inspection = await this.prisma.propertyInspection.findUnique({
-      where: { id },
-      include: { agreement: true },
-    });
-
-    if (!inspection) {
-      throw new NotFoundException({
-        code: ERROR_CODES.INSPECTION_NOT_FOUND,
-        message: `Property inspection ${id} not found`,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const inspection = await tx.propertyInspection.findUnique({
+        where: { id },
+        include: { agreement: true },
       });
-    }
 
-    const agreement = inspection.agreement;
-    const isParty = agreement.landlordId === callerUserId || agreement.tenantId === callerUserId;
-    if (!isParty && callerRole !== 'admin') {
-      throw new ForbiddenException({
-        code: ERROR_CODES.UNAUTHORIZED_AGREEMENT_ACCESS,
-        message: 'You are not authorized to acknowledge this inspection',
+      if (!inspection) {
+        throw new NotFoundException({
+          code: ERROR_CODES.INSPECTION_NOT_FOUND,
+          message: `Property inspection ${id} not found`,
+        });
+      }
+
+      const agreement = inspection.agreement;
+      const isParty = agreement.landlordId === callerUserId || agreement.tenantId === callerUserId;
+      if (!isParty && callerRole !== 'admin') {
+        throw new ForbiddenException({
+          code: ERROR_CODES.UNAUTHORIZED_AGREEMENT_ACCESS,
+          message: 'You are not authorized to acknowledge this inspection',
+        });
+      }
+
+      // Must be counterparty (cannot acknowledge own inspection) unless admin
+      if (callerRole !== 'admin' && inspection.conductedBy === callerUserId) {
+        throw new ForbiddenException({
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'Inspection must be acknowledged by the counterparty',
+        });
+      }
+
+      const acknowledgedAt = new Date();
+      const claimed = await tx.propertyInspection.updateMany({
+        where: { id, acknowledgedByCounterparty: false },
+        data: {
+          acknowledgedByCounterparty: true,
+          acknowledgedAt,
+        },
       });
-    }
 
-    // Must be counterparty (cannot acknowledge own inspection) unless admin
-    if (callerRole !== 'admin' && inspection.conductedBy === callerUserId) {
-      throw new ForbiddenException({
-        code: ERROR_CODES.FORBIDDEN,
-        message: 'Inspection must be acknowledged by the counterparty',
+      if (claimed.count === 0) {
+        throw new BadRequestException({
+          code: ERROR_CODES.BAD_REQUEST,
+          message: 'This inspection has already been acknowledged',
+        });
+      }
+
+      const nextInspection = await tx.propertyInspection.findUniqueOrThrow({
+        where: { id },
+        include: {
+          conductor: { select: { fullName: true } },
+        },
       });
-    }
 
-    const acknowledgedAt = new Date();
-    const updated = await this.prisma.propertyInspection.update({
-      where: { id },
-      data: {
-        acknowledgedByCounterparty: true,
-        acknowledgedAt,
-      },
-      include: {
-        conductor: { select: { fullName: true } },
-      },
-    });
+      await this.audit.record(
+        {
+          eventType: 'inspection.acknowledged',
+          entityType: 'property_inspection',
+          entityId: id,
+          actorId: callerUserId,
+          actorRole: callerRole,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: {
+            id,
+            acknowledgedByCounterparty: true,
+            acknowledgedAt: acknowledgedAt.toISOString(),
+          },
+        },
+        tx,
+      );
 
-    await this.audit.record({
-      eventType: 'inspection.acknowledged',
-      entityType: 'property_inspection',
-      entityId: id,
-      actorId: callerUserId,
-      actorRole: callerRole,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { id, acknowledgedByCounterparty: true, acknowledgedAt: acknowledgedAt.toISOString() },
-    });
+      await tx.userNotification.create({
+        data: {
+          userId: inspection.conductedBy,
+          category: 'inspection_update',
+          title: 'Checklist Digitally Acknowledged',
+          body: `The counterparty has digitally reviewed and acknowledged the ${inspection.inspectionType.replace('_', ' ')} checklist for ${inspection.roomName}.`,
+          targetUrl: '/my-activity/inspections',
+          metadata: { inspectionId: inspection.id, agreementId: inspection.agreementId },
+        },
+      });
 
-    await this.prisma.userNotification.create({
-      data: {
-        userId: inspection.conductedBy,
-        category: 'inspection_update',
-        title: 'Checklist Digitally Acknowledged',
-        body: `The counterparty has digitally reviewed and acknowledged the ${inspection.inspectionType.replace('_', ' ')} checklist for ${inspection.roomName}.`,
-        targetUrl: '/my-activity/inspections',
-        metadata: { inspectionId: inspection.id, agreementId: inspection.agreementId },
-      },
+      return nextInspection;
     });
 
     return this.mapInspectionToDto(updated);

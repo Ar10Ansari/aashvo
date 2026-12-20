@@ -1,0 +1,18 @@
+# Exclude non-frontend/runtime artifacts from Vercel build context uploads
+# Keep apps/api/package.json intact so npm workspaces lockfile resolution stays valid.
+supabase/
+e2e/
+test-results/
+playwright-report/
+scratch/
+docs/
+*.dump
+apps/api/src/
+apps/api/test/
+apps/api/prisma/
+apps/api/dist/
+apps/api/scratch/
+apps/api/.env*
+FINAL_*.md
+OWNER_ACTIONS_REQUIRED.md
+PRODUCTION_LAUNCH_CHECKLIST.md

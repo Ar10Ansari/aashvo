@@ -25,6 +25,7 @@ import {
   ReportUserBodyDto,
   ReportUserDto,
   SendConnectMessageDto,
+  UnmatchDto,
   UpdateIntentionsDto,
   UpdateMatchingPreferencesDto,
   UpdateVisibilityDto,
@@ -62,6 +63,16 @@ export class ConnectController {
     @Query() query: ConnectDiscoverQueryDto,
   ) {
     return this.connectService.discoverCandidates(user?.id ?? null, query);
+  }
+
+  @Get('candidates/:targetUserId/insights')
+  @ApiOperation({ summary: 'Get compatibility trade-offs, icebreakers, and safety guidance for a candidate' })
+  @ApiResponse({ status: 200, description: 'Compatibility insights & coaching' })
+  async getCandidateInsights(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('targetUserId', ParseUUIDPipe) targetUserId: string,
+  ) {
+    return this.connectService.getCandidateInsights(user.id, targetUserId);
   }
 
   @Post(['swipe', 'interests'])
@@ -120,9 +131,9 @@ export class ConnectController {
   async unmatch(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body('reason') reason?: string,
+    @Body() dto?: UnmatchDto,
   ) {
-    return this.connectService.unmatch(user.id, id, reason);
+    return this.connectService.unmatch(user.id, id, dto?.reason);
   }
 
   @Get('matches/:id')

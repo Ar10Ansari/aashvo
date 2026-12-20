@@ -10,6 +10,7 @@ import {
   Req,
   Res,
   UnauthorizedException,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -22,6 +23,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
+import { TurnstileAction } from '../../common/guards/turnstile.decorator';
+import { TurnstileGuard } from '../../common/guards/turnstile.guard';
 import type { RequestWithId } from '../../common/interceptors/request-id.interceptor';
 import type { AppConfig } from '../../infrastructure/config/env.schema';
 import type { AuthenticatedUser } from '../users/users.types';
@@ -42,6 +45,10 @@ import {
 } from './dto/auth.dto';
 
 function resolveClientPlatform(request: Request): 'web' | 'ios' | 'android' {
+  // Browsers always transmit an Origin header on cross-origin/fetch auth flows; never emit raw refresh tokens in JSON for browsers
+  if (typeof request.headers.origin === 'string' && request.headers.origin.length > 0) {
+    return 'web';
+  }
   const raw = request.headers['x-client-platform'];
   const header = Array.isArray(raw) ? raw[0] : raw;
   if (header === 'ios' || header === 'android') {
@@ -67,12 +74,14 @@ export class AuthController {
   private readonly cookieSameSite: 'lax' | 'none' | 'strict';
   private readonly cookieName: string;
   private readonly allowedOrigins: string[];
+  private readonly nodeEnv: string;
 
   constructor(
     private readonly authService: AuthService,
     configService: ConfigService<AppConfig, true>,
   ) {
     const env = configService.get('NODE_ENV', { infer: true });
+    this.nodeEnv = env;
     const explicitSecure = configService.get('COOKIE_SECURE', { infer: true });
     this.cookieSecure =
       explicitSecure !== undefined
@@ -105,11 +114,32 @@ export class AuthController {
   }
 
   private assertCookieOriginAllowed(request: Request): void {
-    const origin = request.headers.origin;
-    if (typeof origin === 'string' && !this.allowedOrigins.includes(origin)) {
+    const rawOrigin = request.headers.origin;
+    let effectiveOrigin = typeof rawOrigin === 'string' && rawOrigin.length > 0 ? rawOrigin : undefined;
+
+    if (!effectiveOrigin && typeof request.headers.referer === 'string') {
+      try {
+        effectiveOrigin = new URL(request.headers.referer).origin;
+      } catch {
+        effectiveOrigin = undefined;
+      }
+    }
+
+    if (effectiveOrigin) {
+      if (!this.allowedOrigins.includes(effectiveOrigin)) {
+        throw new ForbiddenException({
+          code: ERROR_CODES.FORBIDDEN,
+          message: 'Cross-origin cookie request denied.',
+        });
+      }
+      return;
+    }
+
+    // Cross-site SameSite=None deployments outside automated tests must provide an explicit allowlisted Origin/Referer
+    if (this.cookieSameSite === 'none' && this.nodeEnv !== 'test') {
       throw new ForbiddenException({
         code: ERROR_CODES.FORBIDDEN,
-        message: 'Cross-origin cookie request denied.',
+        message: 'Explicit Origin header is required for cross-site cookie sessions.',
       });
     }
   }
@@ -133,6 +163,8 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('register')
   @Throttle({ default: { limit: 10, ttl: 900000 } })
   @ApiOperation({ summary: 'Register a new user account and profile' })
   @ApiResponse({ status: 201, type: AuthSessionResponseDto })
@@ -215,12 +247,18 @@ export class AuthController {
     @Req() request: RequestWithId,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponseDto> {
-    const meta = buildRequestMetadata(request);
     const cookieToken = request.cookies?.[this.cookieName] as string | undefined;
+    const authenticatedViaCookie = !dto.refreshToken && Boolean(cookieToken);
 
-    if (!dto.refreshToken && cookieToken) {
+    if (authenticatedViaCookie) {
       this.assertCookieOriginAllowed(request);
     }
+
+    const meta = buildRequestMetadata(request);
+    // Security invariant: cookie-based refreshes MUST stay in web httpOnly cookies (block X-Client-Platform exfiltration)
+    const responsePlatform: 'web' | 'ios' | 'android' = authenticatedViaCookie
+      ? 'web'
+      : meta.clientPlatform;
 
     const presentedToken = dto.refreshToken ?? cookieToken;
     if (!presentedToken) {
@@ -231,10 +269,13 @@ export class AuthController {
     }
 
     try {
-      const session = await this.authService.refresh(presentedToken, meta);
-      return this.toClientResponse(session, meta.clientPlatform, response);
+      const session = await this.authService.refresh(presentedToken, {
+        ...meta,
+        clientPlatform: responsePlatform,
+      });
+      return this.toClientResponse(session, responsePlatform, response);
     } catch (err) {
-      if (meta.clientPlatform === 'web') {
+      if (responsePlatform === 'web') {
         this.clearRefreshCookie(response);
       }
       throw err;
@@ -315,6 +356,8 @@ export class AuthController {
 
   @Post('forgot-password')
   @Public()
+  @UseGuards(TurnstileGuard)
+  @TurnstileAction('forgot_password')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 900000 } })
   @ApiOperation({ summary: 'Request password recovery message (constant generic response)' })

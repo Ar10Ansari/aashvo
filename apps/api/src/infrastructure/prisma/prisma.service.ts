@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 import type { AppConfig } from '../config/env.schema';
 
-const HEALTH_PROBE_TIMEOUT_MS = 2500;
+const HEALTH_PROBE_TIMEOUT_MS = 4000;
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
@@ -16,6 +16,10 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
         db: {
           url: configService.get('DATABASE_URL', { infer: true }),
         },
+      },
+      transactionOptions: {
+        maxWait: 5000,
+        timeout: 15000,
       },
     });
   }

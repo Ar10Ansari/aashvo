@@ -708,7 +708,7 @@ export class AuthService {
 
           let targetUser:
             | (Prisma.UserGetPayload<{ include: { profile: true } }>)
-            | null = null;
+            | null;
 
           if (oauthIdentity) {
             targetUser = oauthIdentity.user;

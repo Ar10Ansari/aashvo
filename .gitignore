@@ -71,11 +71,13 @@ web_modules/
 
 # dotenv environment variable files
 .env
+.env.*
 .env.development.local
 .env.test.local
 .env.production.local
 .env.local
 !.env.example
+!.env*.example
 
 # Stores VSCode versions used for testing
 .vscode-test
@@ -106,3 +108,22 @@ supabase/backups/
 # Editor and agent configurations
 opencode.jsonc
 .neon
+.vercel
+
+# Playwright
+test-results/
+playwright-report/
+
+# Scratch & local testing artifacts
+scratch/
+
+# Python AI Microservice artifacts
+.venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+

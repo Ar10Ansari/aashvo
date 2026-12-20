@@ -139,7 +139,7 @@ export const ConnectSwipeDeck: React.FC<ConnectSwipeDeckProps> = ({
           setIsSwiping(false);
           setSwipeDirection(null);
         }, 220);
-      } catch (err) {
+      } catch {
         setIsSwiping(false);
         setSwipeDirection(null);
         setDragOffset(0);
@@ -395,7 +395,7 @@ export const ConnectSwipeDeck: React.FC<ConnectSwipeDeckProps> = ({
   }
 
   // Calculate top card transform style
-  let transformStyle = '';
+  let transformStyle: string;
   let transitionStyle = 'none';
 
   if (isSwiping) {

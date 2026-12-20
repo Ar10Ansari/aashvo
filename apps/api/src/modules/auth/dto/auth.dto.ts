@@ -5,6 +5,7 @@ import {
   IsIn,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -166,9 +167,60 @@ export class MessageAcceptedDto {
 export class GoogleAuthDto {
   @ApiProperty({
     description: 'Verified ID token issued by Google Identity Services',
-    example: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEyMzQ1Ni...7g',
+    example: 'eyJhbGciJSUzI1NiIsImtpZCI6IjEyMzQ1Ni...7g',
   })
   @IsString()
   @MinLength(16)
+  @MaxLength(4096)
   idToken!: string;
+}
+
+export class PhoneOtpRequestDto {
+  @ApiProperty({ example: '+919811122233' })
+  @IsString()
+  @Matches(/^(?:\+91)?[\s()-]*[6-9](?:[\s()-]*\d){9}$/, {
+    message: 'Invalid Indian mobile number format (+91 optional followed by 10 digits starting with 6-9).',
+  })
+  @MaxLength(24)
+  phoneNumber!: string;
+}
+
+export class PhoneOtpRequestResponseDto {
+  @ApiProperty()
+  success!: boolean;
+
+  @ApiProperty()
+  message!: string;
+
+  @ApiProperty()
+  cooldownSeconds!: number;
+
+  @ApiProperty()
+  maskedPhone!: string;
+}
+
+export class PhoneOtpVerifyDto {
+  @ApiProperty({ example: '+919811122233' })
+  @IsString()
+  @MaxLength(24)
+  phoneNumber!: string;
+
+  @ApiProperty({ example: '482910' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'otpCode must be a 6-digit numeric string.' })
+  otpCode!: string;
+}
+
+export class PhoneOtpVerifyResponseDto {
+  @ApiProperty()
+  success!: boolean;
+
+  @ApiProperty()
+  message!: string;
+
+  @ApiProperty()
+  phoneVerified!: boolean;
+
+  @ApiProperty()
+  phoneNumber!: string;
 }

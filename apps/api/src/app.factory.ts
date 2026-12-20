@@ -32,6 +32,20 @@ export function configureApp(app: INestApplication): { port: number; swaggerEnab
     helmet({
       frameguard: { action: 'deny' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts:
+        environment === 'production' || environment === 'staging'
+          ? { maxAge: 31536000, includeSubDomains: true }
+          : false,
+      contentSecurityPolicy: swaggerEnabled
+        ? false
+        : {
+            directives: {
+              defaultSrc: ["'none'"],
+              baseUri: ["'none'"],
+              frameAncestors: ["'none'"],
+              formAction: ["'self'"],
+            },
+          },
     }),
   );
   app.use(cookieParser());
@@ -49,8 +63,21 @@ export function configureApp(app: INestApplication): { port: number; swaggerEnab
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'Idempotency-Key', 'X-Client-Platform'],
-    exposedHeaders: ['X-Request-ID'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-ID',
+      'Idempotency-Key',
+      'X-Client-Platform',
+      'x-cf-turnstile-response',
+      'mcp-session-id',
+      'mcp-protocol-version',
+      'mcp-method',
+      'mcp-name',
+      'Accept',
+      'Last-Event-ID',
+    ],
+    exposedHeaders: ['X-Request-ID', 'mcp-session-id', 'mcp-protocol-version'],
   });
 
   app.useGlobalPipes(

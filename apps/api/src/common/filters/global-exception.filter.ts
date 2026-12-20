@@ -42,6 +42,12 @@ function isPrismaKnownError(exception: unknown): exception is { code: string } {
 
 function mapPrismaError(code: string): NormalizedError | null {
   switch (code) {
+    case 'P2000':
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: 'One or more provided values exceed the maximum permitted length.',
+      };
     case 'P2002':
       return {
         statusCode: HttpStatus.CONFLICT,
@@ -53,6 +59,12 @@ function mapPrismaError(code: string): NormalizedError | null {
         statusCode: HttpStatus.BAD_REQUEST,
         code: ERROR_CODES.BAD_REQUEST,
         message: 'Referenced resource does not exist.',
+      };
+    case 'P2004':
+      return {
+        statusCode: HttpStatus.BAD_REQUEST,
+        code: ERROR_CODES.VALIDATION_FAILED,
+        message: 'Request violates domain integrity constraints.',
       };
     case 'P2025':
       return {

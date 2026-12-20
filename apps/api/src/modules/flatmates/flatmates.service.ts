@@ -130,17 +130,30 @@ export function calculateCompatibilityScore(
 
 @Injectable()
 export class FlatmatesService {
+  private readonly searchCache = new Map<string, { data: PaginatedFlatmatesResponseDto; expiresAt: number }>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
   ) {}
+
+  public clearSearchCache(): void {
+    this.searchCache.clear();
+  }
+
+  private getSearchCacheKey(query: SearchFlatmatesQueryDto): string {
+    const entries = Object.entries(query)
+      .filter(([_, v]) => v !== undefined && v !== null && v !== '')
+      .sort(([a], [b]) => a.localeCompare(b));
+    return JSON.stringify(entries);
+  }
 
   private toView(
     item: FlatmateWithUser,
     callerProfile?: FlatmateProfile | null,
   ): FlatmateProfileResponseDto {
     let compatibilityScore: number | undefined;
-    if (callerProfile && callerProfile.id !== item.id) {
+    if (callerProfile && callerProfile.isPublished && callerProfile.id !== item.id) {
       compatibilityScore = calculateCompatibilityScore(
         {
           foodHabit: callerProfile.foodHabit,
@@ -235,49 +248,57 @@ export class FlatmatesService {
           : ['needs_room', 'team_up'];
     const hasRoom = dto.hasRoom !== undefined ? dto.hasRoom : resolvedIntentions.includes('has_room');
 
-    const created = await this.prisma.flatmateProfile.create({
-      data: {
-        userId,
-        occupation: dto.occupation.trim(),
-        age: dto.age,
-        gender: dto.gender.trim(),
-        hasRoom,
-        intentions: resolvedIntentions as any,
-        roomDetails: dto.roomDetails?.trim() ?? null,
-        targetLocalities: dto.targetLocalities,
-        city: dto.city.trim(),
-        budgetMax: new Prisma.Decimal(dto.budgetMax),
-        foodHabit: toPrismaFoodHabit(dto.foodHabit),
-        sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
-        cleanliness: dto.cleanliness as CleanlinessLevel,
-        petFriendly: dto.petFriendly ?? false,
-        smoking: dto.smoking.trim(),
-        bio: dto.bio.trim(),
-        interests: dto.interests ?? [],
-      },
-      include: {
-        profile: {
-          select: {
-            fullName: true,
-            avatarUrl: true,
-            idVerified: true,
-            phoneVerified: true,
+    const created = await this.prisma.$transaction(async (tx) => {
+      const profile = await tx.flatmateProfile.create({
+        data: {
+          userId,
+          occupation: dto.occupation.trim(),
+          age: dto.age,
+          gender: dto.gender.trim(),
+          hasRoom,
+          intentions: resolvedIntentions as any,
+          roomDetails: dto.roomDetails?.trim() ?? null,
+          targetLocalities: dto.targetLocalities,
+          city: dto.city.trim(),
+          budgetMax: new Prisma.Decimal(dto.budgetMax),
+          foodHabit: toPrismaFoodHabit(dto.foodHabit),
+          sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine),
+          cleanliness: dto.cleanliness as CleanlinessLevel,
+          petFriendly: dto.petFriendly ?? false,
+          smoking: dto.smoking.trim(),
+          bio: dto.bio.trim(),
+          interests: dto.interests ?? [],
+        },
+        include: {
+          profile: {
+            select: {
+              fullName: true,
+              avatarUrl: true,
+              idVerified: true,
+              phoneVerified: true,
+            },
           },
         },
-      },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'flatmate_profile.created',
+          entityType: 'flatmate_profile',
+          entityId: profile.id,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+          metadata: { city: profile.city, age: profile.age },
+        },
+        tx,
+      );
+
+      return profile;
     });
 
-    await this.audit.record({
-      actorId: userId,
-      eventType: 'flatmate_profile.created',
-      entityType: 'flatmate_profile',
-      entityId: created.id,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-      metadata: { city: created.city, age: created.age },
-    });
-
+    this.clearSearchCache();
     return this.toView(created as FlatmateWithUser);
   }
 
@@ -311,54 +332,62 @@ export class FlatmatesService {
       });
     }
 
-    const updated = await this.prisma.flatmateProfile.update({
-      where: { userId },
-      data: {
-        ...(dto.occupation !== undefined ? { occupation: dto.occupation.trim() } : {}),
-        ...(dto.age !== undefined ? { age: dto.age } : {}),
-        ...(dto.gender !== undefined ? { gender: dto.gender.trim() } : {}),
-        ...(dto.intentions !== undefined
-          ? {
-              intentions: dto.intentions as any,
-              hasRoom: dto.hasRoom !== undefined ? dto.hasRoom : dto.intentions.includes('has_room'),
-            }
-          : dto.hasRoom !== undefined
-            ? { hasRoom: dto.hasRoom }
-            : {}),
-        ...(dto.roomDetails !== undefined ? { roomDetails: dto.roomDetails.trim() } : {}),
-        ...(dto.targetLocalities !== undefined ? { targetLocalities: dto.targetLocalities } : {}),
-        ...(dto.city !== undefined ? { city: dto.city.trim() } : {}),
-        ...(dto.budgetMax !== undefined ? { budgetMax: new Prisma.Decimal(dto.budgetMax) } : {}),
-        ...(dto.foodHabit !== undefined ? { foodHabit: toPrismaFoodHabit(dto.foodHabit) } : {}),
-        ...(dto.sleepRoutine !== undefined ? { sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine) } : {}),
-        ...(dto.cleanliness !== undefined ? { cleanliness: dto.cleanliness as CleanlinessLevel } : {}),
-        ...(dto.petFriendly !== undefined ? { petFriendly: dto.petFriendly } : {}),
-        ...(dto.smoking !== undefined ? { smoking: dto.smoking.trim() } : {}),
-        ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
-        ...(dto.interests !== undefined ? { interests: dto.interests } : {}),
-      },
-      include: {
-        profile: {
-          select: {
-            fullName: true,
-            avatarUrl: true,
-            idVerified: true,
-            phoneVerified: true,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const profile = await tx.flatmateProfile.update({
+        where: { userId },
+        data: {
+          ...(dto.occupation !== undefined ? { occupation: dto.occupation.trim() } : {}),
+          ...(dto.age !== undefined ? { age: dto.age } : {}),
+          ...(dto.gender !== undefined ? { gender: dto.gender.trim() } : {}),
+          ...(dto.intentions !== undefined
+            ? {
+                intentions: dto.intentions as any,
+                hasRoom: dto.hasRoom !== undefined ? dto.hasRoom : dto.intentions.includes('has_room'),
+              }
+            : dto.hasRoom !== undefined
+              ? { hasRoom: dto.hasRoom }
+              : {}),
+          ...(dto.roomDetails !== undefined ? { roomDetails: dto.roomDetails.trim() } : {}),
+          ...(dto.targetLocalities !== undefined ? { targetLocalities: dto.targetLocalities } : {}),
+          ...(dto.city !== undefined ? { city: dto.city.trim() } : {}),
+          ...(dto.budgetMax !== undefined ? { budgetMax: new Prisma.Decimal(dto.budgetMax) } : {}),
+          ...(dto.foodHabit !== undefined ? { foodHabit: toPrismaFoodHabit(dto.foodHabit) } : {}),
+          ...(dto.sleepRoutine !== undefined ? { sleepRoutine: toPrismaSleepRoutine(dto.sleepRoutine) } : {}),
+          ...(dto.cleanliness !== undefined ? { cleanliness: dto.cleanliness as CleanlinessLevel } : {}),
+          ...(dto.petFriendly !== undefined ? { petFriendly: dto.petFriendly } : {}),
+          ...(dto.smoking !== undefined ? { smoking: dto.smoking.trim() } : {}),
+          ...(dto.bio !== undefined ? { bio: dto.bio.trim() } : {}),
+          ...(dto.interests !== undefined ? { interests: dto.interests } : {}),
+        },
+        include: {
+          profile: {
+            select: {
+              fullName: true,
+              avatarUrl: true,
+              idVerified: true,
+              phoneVerified: true,
+            },
           },
         },
-      },
+      });
+
+      await this.audit.record(
+        {
+          actorId: userId,
+          eventType: 'flatmate_profile.updated',
+          entityType: 'flatmate_profile',
+          entityId: existing.id,
+          outcome: 'success',
+          ipAddress: meta?.ipAddress,
+          requestId: meta?.requestId,
+        },
+        tx,
+      );
+
+      return profile;
     });
 
-    await this.audit.record({
-      actorId: userId,
-      eventType: 'flatmate_profile.updated',
-      entityType: 'flatmate_profile',
-      entityId: existing.id,
-      outcome: 'success',
-      ipAddress: meta?.ipAddress,
-      requestId: meta?.requestId,
-    });
-
+    this.clearSearchCache();
     return this.toView(updated as FlatmateWithUser);
   }
 
@@ -397,6 +426,12 @@ export class FlatmatesService {
             avatarUrl: true,
             idVerified: true,
             phoneVerified: true,
+            user: {
+              select: {
+                accountStatus: true,
+                deletedAt: true,
+              },
+            },
           },
         },
       },
@@ -407,6 +442,38 @@ export class FlatmatesService {
         code: ERROR_CODES.FLATMATE_PROFILE_NOT_FOUND,
         message: 'Flatmate profile not found.',
       });
+    }
+
+    const isOwner = callerUserId === item.userId;
+    if (
+      !isOwner &&
+      (!item.isPublished ||
+        item.discoveryHidden ||
+        item.profile.user.accountStatus !== 'active' ||
+        item.profile.user.deletedAt !== null)
+    ) {
+      throw new NotFoundException({
+        code: ERROR_CODES.FLATMATE_PROFILE_NOT_FOUND,
+        message: 'Flatmate profile not found.',
+      });
+    }
+
+    if (callerUserId && !isOwner) {
+      const block = await this.prisma.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: callerUserId, blockedId: item.userId },
+            { blockerId: item.userId, blockedId: callerUserId },
+          ],
+        },
+        select: { id: true },
+      });
+      if (block) {
+        throw new NotFoundException({
+          code: ERROR_CODES.FLATMATE_PROFILE_NOT_FOUND,
+          message: 'Flatmate profile not found.',
+        });
+      }
     }
 
     let callerProfile: FlatmateProfile | null = null;
@@ -423,11 +490,41 @@ export class FlatmatesService {
     query: SearchFlatmatesQueryDto,
     callerUserId?: string,
   ): Promise<PaginatedFlatmatesResponseDto> {
+    const isAnonymous = !callerUserId;
+    const cacheKey = isAnonymous ? this.getSearchCacheKey(query) : null;
+    if (cacheKey) {
+      const cached = this.searchCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return JSON.parse(JSON.stringify(cached.data));
+      }
+    }
+
     const page = Math.max(1, query.page ?? 1);
     const limit = Math.min(50, Math.max(1, query.limit ?? 20));
     const skip = (page - 1) * limit;
 
+    let excludedUserIds: string[] = [];
+    if (callerUserId) {
+      const blocks = await this.prisma.userBlock.findMany({
+        where: {
+          OR: [{ blockerId: callerUserId }, { blockedId: callerUserId }],
+        },
+        select: { blockerId: true, blockedId: true },
+      });
+      const blockedIds = blocks.map((b) => (b.blockerId === callerUserId ? b.blockedId : b.blockerId));
+      excludedUserIds = Array.from(new Set([callerUserId, ...blockedIds]));
+    }
+
     const where: Prisma.FlatmateProfileWhereInput = {
+      isPublished: true,
+      discoveryHidden: false,
+      profile: {
+        user: {
+          accountStatus: 'active',
+          deletedAt: null,
+        },
+      },
+      ...(excludedUserIds.length > 0 ? { userId: { notIn: excludedUserIds } } : {}),
       ...(query.city ? { city: { equals: query.city, mode: 'insensitive' } } : {}),
       ...(query.locality ? { targetLocalities: { has: query.locality } } : {}),
       ...(query.gender ? { gender: { equals: query.gender, mode: 'insensitive' } } : {}),
@@ -440,34 +537,37 @@ export class FlatmatesService {
         : {}),
     };
 
-    const [total, items] = await this.prisma.$transaction([
-      this.prisma.flatmateProfile.count({ where }),
-      this.prisma.flatmateProfile.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          profile: {
-            select: {
-              fullName: true,
-              avatarUrl: true,
-              idVerified: true,
-              phoneVerified: true,
+    // Concurrently fetch counts, items, and caller profile in a single parallel roundtrip
+    const [countsAndItems, callerProfile] = await Promise.all([
+      this.prisma.$transaction([
+        this.prisma.flatmateProfile.count({ where }),
+        this.prisma.flatmateProfile.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+          include: {
+            profile: {
+              select: {
+                fullName: true,
+                avatarUrl: true,
+                idVerified: true,
+                phoneVerified: true,
+              },
             },
           },
-        },
-      }),
+        }),
+      ]),
+      callerUserId
+        ? this.prisma.flatmateProfile.findUnique({
+            where: { userId: callerUserId },
+          })
+        : Promise.resolve(null),
     ]);
 
-    let callerProfile: FlatmateProfile | null = null;
-    if (callerUserId) {
-      callerProfile = await this.prisma.flatmateProfile.findUnique({
-        where: { userId: callerUserId },
-      });
-    }
+    const [total, items] = countsAndItems;
 
-    return {
+    const result: PaginatedFlatmatesResponseDto = {
       data: items.map((item) => this.toView(item as FlatmateWithUser, callerProfile)),
       pagination: {
         total,
@@ -477,5 +577,18 @@ export class FlatmatesService {
         hasNext: page * limit < total,
       },
     };
+
+    if (cacheKey) {
+      if (this.searchCache.size >= 100) {
+        const oldestKey = this.searchCache.keys().next().value;
+        if (oldestKey) this.searchCache.delete(oldestKey);
+      }
+      this.searchCache.set(cacheKey, {
+        data: JSON.parse(JSON.stringify(result)),
+        expiresAt: Date.now() + 15000,
+      });
+    }
+
+    return result;
   }
 }

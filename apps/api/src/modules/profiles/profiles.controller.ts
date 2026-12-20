@@ -8,11 +8,13 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Req,
 } from '@nestjs/common';
+import { MarketplaceProfileType as DBMarketplaceProfileType } from '@prisma/client';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -97,7 +99,7 @@ export class ProfilesController {
   @ApiResponse({ status: 200, type: MarketplaceProfileResponseDto })
   async updateMarketplaceProfile(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('type') type: MarketplaceProfileType,
+    @Param('type', new ParseEnumPipe(DBMarketplaceProfileType)) type: MarketplaceProfileType,
     @Body() dto: UpdateMarketplaceProfileDto,
   ): Promise<MarketplaceProfileResponseDto> {
     return this.profilesService.updateMarketplaceProfile(user.id, type, dto);

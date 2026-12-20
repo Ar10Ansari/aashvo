@@ -5,16 +5,21 @@ import {
 } from '@aashvo/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
+  IsUrl,
   IsUUID,
   Max,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 export class CreateInspectionDto {
@@ -32,6 +37,8 @@ export class CreateInspectionDto {
 
   @ApiProperty({ example: 'Master Bedroom' })
   @IsString()
+  @MinLength(2)
+  @MaxLength(120)
   roomName!: string;
 
   @ApiProperty({ example: 4, minimum: 1, maximum: 5 })
@@ -43,16 +50,20 @@ export class CreateInspectionDto {
   @ApiPropertyOptional({ example: 'Minor scuff on the left baseboard.' })
   @IsOptional()
   @IsString()
+  @MaxLength(4000)
   damageNotes?: string;
 
   @ApiPropertyOptional({ type: [String], example: ['https://storage.aashvo.com/inspections/bed1.jpg'] })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(20)
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true }, { each: true })
+  @MaxLength(1024, { each: true })
   photoUrls?: string[];
 
   @ApiPropertyOptional({ example: { electricityKwh: 1240.5, waterUnits: 15 } })
   @IsOptional()
+  @IsObject()
   meterReadings?: Record<string, any>;
 
   @ApiPropertyOptional({
@@ -63,6 +74,7 @@ export class CreateInspectionDto {
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(100)
   inventory?: any[];
 
   @ApiPropertyOptional({ example: true })

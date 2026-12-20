@@ -2,13 +2,14 @@ name: API CI
 
 on:
   pull_request:
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'
       - 'package.json'
       - 'package-lock.json'
   push:
-    branches: [master, main]
+    branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: ci_user
           POSTGRES_PASSWORD: ci_local_password_only

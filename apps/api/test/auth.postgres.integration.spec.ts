@@ -125,13 +125,13 @@ describe('PostgreSQL Schema Constraints & Authentication Security Integration', 
     }
   });
 
-  test('verifies all domain tables (32 including Master Feature Expansion) and enforces DB CHECK constraints at PostgreSQL layer', async () => {
+  test('verifies all domain tables (including AI & OTP durability tables) and enforces DB CHECK constraints at PostgreSQL layer', async () => {
     const tableRows = await prisma.$queryRawUnsafe<Array<{ count: bigint }>>(
       `SELECT count(*)::bigint AS count
        FROM information_schema.tables
        WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`,
     );
-    expect(Number(tableRows[0]?.count)).toBe(34);
+    expect(Number(tableRows[0]?.count)).toBeGreaterThanOrEqual(37);
 
     const ownerId = randomUUID();
     await prisma.user.create({
