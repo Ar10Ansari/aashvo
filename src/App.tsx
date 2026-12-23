@@ -1,6 +1,6 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { Loader2, AlertCircle, X } from 'lucide-react';
+import { Loader2, AlertCircle, Sparkles, X } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/layout/Navbar';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
@@ -168,6 +168,53 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
   }
 }
 
+// A TensorPass/OpenRouter sign-in returns to this page (popup or full redirect) with its OAuth
+// answer in the query string. Only the SDK inside the drawer chunk can consume it, so that one
+// case still loads the chunk at startup; every other page load leaves it alone.
+const isAiSignInReturn = () => /[?&](code|error)=/.test(window.location.search);
+
+/**
+ * AI Concierge launcher. The drawer drags in the ~590 kB vendor-mcp chunk (@tensorpass/*,
+ * @modelcontextprotocol/*), so it is requested on first open rather than on every page load.
+ * It stays mounted afterwards so the conversation survives closing and reopening.
+ */
+const AiConcierge: React.FC = () => {
+  const [isRequested, setIsRequested] = useState(isAiSignInReturn);
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setIsRequested(true);
+          setIsOpen(true);
+        }}
+        data-testid="open-ai-concierge-btn"
+        aria-label="Open AASHVO AI Concierge"
+        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 rounded-full bg-forest-900 hover:bg-forest-950 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-sand-300/25 transition-all hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
+      >
+        <Sparkles className="w-4 h-4 text-sand-300" />
+        <span>AASHVO AI</span>
+      </button>
+      {isRequested && (
+        <ModalErrorBoundary
+          onClose={() => {
+            setIsOpen(false);
+            setIsRequested(false);
+          }}
+        >
+          <Suspense
+            fallback={isOpen ? <ModalLoadingFallback onClose={() => setIsOpen(false)} /> : null}
+          >
+            <AashvoAiConnectDrawer open={isOpen} onOpenChange={setIsOpen} />
+          </Suspense>
+        </ModalErrorBoundary>
+      )}
+    </>
+  );
+};
+
 const MainLayout: React.FC = () => {
   const {
     properties,
@@ -247,20 +294,20 @@ const MainLayout: React.FC = () => {
         {/* 2. Above-the-Fold Hero Composition & 3D Perspective Architectural Landscape */}
         <Hero />
 
-        {/* 3. Transparent-cost, freshness badges, Rent Split & Rental Trust banner */}
-        <TrustFeatures />
-
-        {/* 4. Property & Flatmate Discovery Grid */}
+        {/* 3. Property & Flatmate Discovery Grid (listings come straight after the hero) */}
         <DiscoverySection />
 
-        {/* 6. Our Founders & Mission Section */}
+        {/* 4. Transparent-cost, freshness badges, Rent Split & Rental Trust banner */}
+        <TrustFeatures />
+
+        {/* 5. Our Founders & Mission Section */}
         <OurFounders />
       </main>
 
-      {/* 7. Property-provider CTA banner and complete interactive footer */}
+      {/* 6. Property-provider CTA banner and complete interactive footer */}
       <Footer />
 
-      {/* 8. Persistent Mobile/Phone Thumb-Zone Navigation Dock */}
+      {/* 7. Persistent Mobile/Phone Thumb-Zone Navigation Dock */}
       <MobileBottomNav />
 
       {/* Interactive Modals (Code-Split, Lazy-Loaded, with Accessible Fallback & Error Recovery) */}
@@ -388,10 +435,8 @@ const MainLayout: React.FC = () => {
       {/* Global Status Toast */}
       <Toast />
 
-      {/* TensorPass AI Connect Concierge */}
-      <Suspense fallback={null}>
-        <AashvoAiConnectDrawer />
-      </Suspense>
+      {/* TensorPass AI Connect Concierge (drawer chunk loads on first open) */}
+      <AiConcierge />
     </div>
   );
 };

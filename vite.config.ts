@@ -8,11 +8,17 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+          // Vite's dynamic-import runtime (`\0vite/preload-helper.js`) is injected into every
+          // module that calls import(): src/App.tsx and @modelcontextprotocol/client. Rollup
+          // moves the unassigned static dependencies of a manual chunk into that chunk, so
+          // without this rule the helper lands in vendor-mcp and the entry then statically
+          // imports (and index.html modulepreloads) the whole ~590 kB AI bundle, which only
+          // the lazy AashvoAiConnectDrawer needs. Pin it to the always-loaded React chunk.
+          if (id.includes('vite/preload-helper')) {
             return 'vendor-react';
           }
-          if (id.includes('node_modules/three/')) {
-            return 'vendor-three';
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+            return 'vendor-react';
           }
           if (id.includes('node_modules/framer-motion/')) {
             return 'vendor-motion';

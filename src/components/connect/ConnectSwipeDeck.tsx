@@ -223,7 +223,7 @@ export const ConnectSwipeDeck: React.FC<ConnectSwipeDeckProps> = ({
           Finding compatible flatmates for you...
         </p>
         <p className="text-xs text-charcoal-500 mt-1 max-w-xs">
-          Computing 5-dimension lifestyle alignment across food, sleep, cleanliness, budget and interests.
+          Computing 7-dimension compatibility across budget, location, lifestyle, food, sleep, move-in date and shared interests.
         </p>
       </div>
     );
@@ -254,7 +254,7 @@ export const ConnectSwipeDeck: React.FC<ConnectSwipeDeckProps> = ({
           Sign In to Access Connect
         </h3>
         <p className="text-xs sm:text-sm text-charcoal-600 max-w-md mb-6 leading-relaxed">
-          AASHVO Connect pairs verified college students and working professionals based on 5 lifestyle dimensions: food habits, sleep routines, cleanliness standards, budget, and shared interests.
+          AASHVO Connect pairs verified college students and working professionals based on 7 compatibility dimensions: budget, location, lifestyle, food habits, sleep routines, move-in date, and shared interests.
         </p>
         <button
           onClick={() => onOpenAuth?.('signin')}
@@ -286,7 +286,7 @@ export const ConnectSwipeDeck: React.FC<ConnectSwipeDeckProps> = ({
         <div className="grid grid-cols-2 gap-2 max-w-sm w-full mb-6 text-left">
           <div className="p-2.5 bg-ivory-100 rounded-xl border border-charcoal-100 flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 text-forest-600 flex-shrink-0" />
-            <span className="text-[11px] font-medium text-charcoal-700">5-dimension compatibility</span>
+            <span className="text-[11px] font-medium text-charcoal-700">7-dimension compatibility</span>
           </div>
           <div className="p-2.5 bg-ivory-100 rounded-xl border border-charcoal-100 flex items-center space-x-2">
             <CheckCircle2 className="w-4 h-4 text-forest-600 flex-shrink-0" />

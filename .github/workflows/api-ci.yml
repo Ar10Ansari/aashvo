@@ -1,5 +1,7 @@
 name: API CI
 
+# feat/cto-platform-stabilization stays in the triggers while render.staging.yaml
+# auto-deploys the staging services from that branch.
 on:
   pull_request:
     branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]

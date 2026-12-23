@@ -13,7 +13,11 @@ export function formatRent(amount: number): string {
   return `${formatINR(amount)}/mo`;
 }
 
-export function getFreshnessInfo(isoDateStr: string): { label: string; isFresh: boolean; badgeColor: string } {
+export function getFreshnessInfo(isoDateStr: string): {
+  label: string;
+  isFresh: boolean;
+  badgeColor: string;
+} {
   try {
     const date = new Date(isoDateStr);
     const now = new Date();
@@ -21,24 +25,51 @@ export function getFreshnessInfo(isoDateStr: string): { label: string; isFresh: 
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) {
-      return { label: 'Active Today', isFresh: true, badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      return {
+        label: 'Active Today',
+        isFresh: true,
+        badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
     }
     if (diffDays === 1) {
-      return { label: 'Confirmed Yesterday', isFresh: true, badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      return {
+        label: 'Confirmed Yesterday',
+        isFresh: true,
+        badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
     }
     if (diffDays <= 4) {
-      return { label: `Verified ${diffDays}d ago`, isFresh: true, badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      return {
+        label: `Verified ${diffDays}d ago`,
+        isFresh: true,
+        badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
     }
     if (diffDays <= 10) {
-      return { label: `Checked ${diffDays}d ago`, isFresh: true, badgeColor: 'bg-sand-100 text-charcoal-700 border-sand-300' };
+      return {
+        label: `Checked ${diffDays}d ago`,
+        isFresh: true,
+        badgeColor: 'bg-sand-100 text-charcoal-700 border-sand-300',
+      };
     }
-    return { label: `Active ${diffDays}d ago`, isFresh: false, badgeColor: 'bg-ivory-300 text-charcoal-500 border-ivory-400' };
+    return {
+      label: `Active ${diffDays}d ago`,
+      isFresh: false,
+      badgeColor: 'bg-ivory-300 text-charcoal-500 border-ivory-400',
+    };
   } catch {
-    return { label: 'Availability Verified', isFresh: true, badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+    return {
+      label: 'Availability Verified',
+      isFresh: true,
+      badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    };
   }
 }
 
-export function getProviderBadge(providerType: ProviderType, brokerage: number): { label: string; badgeStyle: string } {
+export function getProviderBadge(
+  providerType: ProviderType,
+  brokerage: number,
+): { label: string; badgeStyle: string } {
   switch (providerType) {
     case 'owner':
       return {
@@ -56,7 +87,10 @@ export function getProviderBadge(providerType: ProviderType, brokerage: number):
         badgeStyle: 'bg-charcoal-50 text-charcoal-700 border-charcoal-200 font-medium',
       };
     default:
-      return { label: 'Verified Provider', badgeStyle: 'bg-ivory-200 text-charcoal-700 border-ivory-300' };
+      return {
+        label: 'Verified Provider',
+        badgeStyle: 'bg-ivory-200 text-charcoal-700 border-ivory-300',
+      };
   }
 }
 

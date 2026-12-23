@@ -181,7 +181,10 @@ interface AppContextType {
   connectRequests: ConnectRequest[];
   submitConnectRequest: (req: Omit<ConnectRequest, 'id' | 'createdAt'>) => Promise<{ success: boolean; error?: string }>;
   isLoadingData: boolean;
+  /** Plain-language message when listings and/or flatmate profiles could not be loaded. */
   dataLoadError: string | null;
+  /** Which public resource failed to load, so screens never present a failed load as an empty marketplace. */
+  dataLoadFailures: MarketplaceLoadFailures;
   retryDataLoad: () => void;
   toast: string | null;
   showToast: (msg: string) => void;
@@ -198,6 +201,26 @@ const defaultFilters: PropertyFilterState = {
   genderPreference: 'all',
 };
 
+export interface MarketplaceLoadFailures {
+  properties: boolean;
+  flatmates: boolean;
+}
+
+const NO_LOAD_FAILURES: MarketplaceLoadFailures = { properties: false, flatmates: false };
+
+function describeMarketplaceLoadFailure(failures: MarketplaceLoadFailures): string | null {
+  if (failures.properties && failures.flatmates) {
+    return "Aashvo isn't responding right now, so listings and flatmate profiles are unavailable. Check your connection or try again in a moment.";
+  }
+  if (failures.properties) {
+    return "Aashvo didn't return property listings. Check your connection or try again in a moment.";
+  }
+  if (failures.flatmates) {
+    return "Aashvo didn't return flatmate profiles. Check your connection or try again in a moment.";
+  }
+  return null;
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -205,8 +228,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [flatmates, setFlatmates] = useState<Flatmate[]>([]);
   const [reports, setReports] = useState<ListingReport[]>([]);
   const [connectRequests, setConnectRequests] = useState<ConnectRequest[]>([]);
-  const [isLoadingData, setIsLoadingData] = useState<boolean>(isLiveBackendConfigured);
+  // The public marketplace load always runs on mount, so start in the loading state
+  // rather than flashing an "empty marketplace" frame before the first fetch begins.
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [dataLoadError, setDataLoadError] = useState<string | null>(null);
+  const [dataLoadFailures, setDataLoadFailures] = useState<MarketplaceLoadFailures>(NO_LOAD_FAILURES);
   const [filters, setFilters] = useState<PropertyFilterState>(defaultFilters);
   const [activeTab, setActiveTab] = useState<DiscoveryTab>('flatmates');
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
@@ -1008,6 +1034,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loadPublicMarketplaceData = async () => {
     setIsLoadingData(true);
     setDataLoadError(null);
+    setDataLoadFailures(NO_LOAD_FAILURES);
+
+    // A resource counts as loaded only when the REST API or its Supabase fallback
+    // answered successfully. An unreachable backend must never look like an empty marketplace.
+    let propertiesLoaded = false;
+    let flatmatesLoaded = false;
 
     try {
       // 1. Fetch live properties and flatmates from NestJS REST API
@@ -1019,10 +1051,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let loadedProps: Property[] = [];
       if (propRes.success && propRes.properties) {
         loadedProps = propRes.properties;
+        propertiesLoaded = true;
       } else if (isLiveBackendConfigured && supabase) {
         const fallback = await fetchPropertiesFromSupabase().catch(() => ({ success: false, properties: [] as Property[] }));
         if (fallback.success && fallback.properties) {
           loadedProps = fallback.properties;
+          propertiesLoaded = true;
         }
       }
 
@@ -1040,19 +1074,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      setProperties(loadedProps);
+      if (propertiesLoaded) {
+        setProperties(loadedProps);
+      } else if (loadedProps.length > 0) {
+        // Public listings failed but the signed-in owner's listings arrived:
+        // keep whatever was already on screen and add the owner's listings to it.
+        const ownedProps = loadedProps;
+        setProperties(prev => {
+          const existingIds = new Set(prev.map(p => p.id));
+          return [...ownedProps.filter(p => !existingIds.has(p.id)), ...prev];
+        });
+      }
 
       if (flatmateRes.success && flatmateRes.flatmates) {
         setFlatmates(flatmateRes.flatmates);
+        flatmatesLoaded = true;
       } else if (isLiveBackendConfigured && supabase) {
         const fallbackFlat = await fetchFlatmatesFromSupabase().catch(() => ({ success: false, flatmates: [] as Flatmate[] }));
         if (fallbackFlat.success && fallbackFlat.flatmates) {
           setFlatmates(fallbackFlat.flatmates);
+          flatmatesLoaded = true;
         }
       }
-    } catch (err) {
-      setDataLoadError(err instanceof Error ? err.message : 'Unable to connect to marketplace services.');
+    } catch {
+      // Unexpected failure: anything not confirmed as loaded is reported below.
     } finally {
+      // Partial success stays usable: only the resource that failed (backend AND fallback) is flagged.
+      const failures: MarketplaceLoadFailures = {
+        properties: !propertiesLoaded,
+        flatmates: !flatmatesLoaded,
+      };
+      setDataLoadFailures(failures);
+      setDataLoadError(describeMarketplaceLoadFailure(failures));
       setIsLoadingData(false);
     }
   };
@@ -1499,6 +1552,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         submitConnectRequest,
         isLoadingData,
         dataLoadError,
+        dataLoadFailures,
         retryDataLoad,
         toast,
         showToast,

@@ -28,14 +28,14 @@ export const TrustFeatures: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 sm:py-24 lg:py-28 bg-white border-y border-charcoal-900/[0.06]">
+    <section className="py-12 sm:py-24 lg:py-28 bg-white border-y border-charcoal-900/[0.06]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <ScrollReveal>
-          <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700 block">
+          <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-16">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-forest-700 block">
               Trust & Transparency
             </span>
-            <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.6rem] font-semibold text-charcoal-900 mt-3 mb-3 tracking-[-0.025em] leading-[1.12]">
+            <h2 className="font-serif text-[1.7rem] sm:text-4xl lg:text-[2.6rem] font-semibold text-charcoal-900 mt-2 sm:mt-3 mb-2 sm:mb-3 tracking-[-0.025em] leading-[1.12]">
               No broker markups. No phantom listings.
             </h2>
             <p className="text-sm text-charcoal-600 leading-relaxed font-sans">
@@ -44,24 +44,26 @@ export const TrustFeatures: React.FC = () => {
           </div>
         </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
           {pillars.map((item, idx) => {
             const Icon = item.icon;
             return (
               <ScrollReveal key={item.title} delay={idx * 0.06}>
-                <div className="h-full p-7 sm:p-8 rounded-[28px] bg-[#FAF8F5] border border-charcoal-900/[0.06] hover:bg-white hover:shadow-apple transition-[background-color,box-shadow,border-color] duration-300 flex flex-col justify-between">
+                <div className="h-full p-5 sm:p-8 rounded-[28px] bg-[#FAF8F5] border border-charcoal-900/[0.06] hover:bg-white hover:shadow-apple transition-[background-color,box-shadow,border-color] duration-300 flex flex-col justify-between">
                   <div>
-                    <div className="w-11 h-11 rounded-2xl bg-forest-800/8 text-forest-800 flex items-center justify-center mb-5">
-                      <Icon className="w-5 h-5" strokeWidth={1.8} />
+                    <div className="flex items-center gap-3 mb-2 sm:block sm:mb-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-xl sm:rounded-2xl bg-forest-800/8 text-forest-800 flex items-center justify-center sm:mb-5">
+                        <Icon className="w-[18px] h-[18px] sm:w-5 sm:h-5" strokeWidth={1.8} />
+                      </div>
+                      <h3 className="font-serif text-lg sm:text-xl font-semibold text-charcoal-900 sm:mb-2.5 tracking-[-0.015em]">
+                        {item.title}
+                      </h3>
                     </div>
-                    <h3 className="font-serif text-xl font-semibold text-charcoal-900 mb-2.5 tracking-[-0.015em]">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-charcoal-600 leading-relaxed mb-6">
+                    <p className="text-sm text-charcoal-600 leading-relaxed mb-3 sm:mb-6">
                       {item.body}
                     </p>
                   </div>
-                  <div className="flex items-center space-x-2 text-xs font-semibold text-forest-900 pt-4 border-t border-charcoal-900/[0.07]">
+                  <div className="flex items-center space-x-2 text-xs font-semibold text-forest-900 pt-3 sm:pt-4 border-t border-charcoal-900/[0.07]">
                     <CheckCircle2 className="w-4 h-4 text-forest-700 shrink-0" />
                     <span>{item.badge}</span>
                   </div>
@@ -73,17 +75,17 @@ export const TrustFeatures: React.FC = () => {
 
         {/* Full-width Rental Trust & Rent Split Portal Banner */}
         <ScrollReveal delay={0.1}>
-          <div className="mt-10 sm:mt-12 relative overflow-hidden p-7 sm:p-10 rounded-[32px] bg-[#102219] text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-7 shadow-apple border border-white/[0.08]">
+          <div className="mt-5 sm:mt-12 relative overflow-hidden p-5 sm:p-10 rounded-[28px] sm:rounded-[32px] bg-[#102219] text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 sm:gap-7 shadow-apple border border-white/[0.08]">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -top-28 -right-20 w-80 h-80 rounded-full bg-sand-400/15 blur-3xl"
             />
             <div className="max-w-xl relative z-10">
-              <div className="flex items-center space-x-2 text-sand-300 text-[11px] font-semibold uppercase tracking-[0.14em] mb-2.5">
+              <div className="flex items-center space-x-2 text-sand-300 text-xs font-semibold uppercase tracking-[0.14em] mb-2 sm:mb-2.5">
                 <ShieldCheck className="w-4 h-4" />
                 <span>Rental Trust Infrastructure</span>
               </div>
-              <h3 className="font-serif text-2xl sm:text-[1.75rem] font-semibold text-white mb-2.5 leading-snug tracking-[-0.02em]">
+              <h3 className="font-serif text-xl sm:text-[1.75rem] font-semibold text-white mb-2 sm:mb-2.5 leading-snug tracking-[-0.02em]">
                 Auditable Tenancy Agreements & Move-in Condition Logs
               </h3>
               <p className="text-sm text-ivory-200/85 leading-relaxed font-sans">
@@ -91,7 +93,7 @@ export const TrustFeatures: React.FC = () => {
               </p>
             </div>
 
-            <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto shrink-0">
+            <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full lg:w-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setIsCalculatorOpen(true)}

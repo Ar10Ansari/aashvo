@@ -436,29 +436,21 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="flex items-center space-x-1">
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('signin')}
-                  className="min-h-[44px] text-[13px] font-medium text-charcoal-800 hover:text-forest-900 px-3 py-2 rounded-full hover:bg-charcoal-900/[0.04] transition-colors duration-200 whitespace-nowrap press-scale"
-                >
-                  Sign in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('signup')}
-                  className="hidden xl:inline-flex min-h-[44px] items-center text-[13px] font-medium text-charcoal-700 hover:text-forest-900 px-3 py-2 rounded-full hover:bg-charcoal-900/[0.04] transition-colors duration-200 whitespace-nowrap press-scale"
-                >
-                  Register
-                </button>
-              </div>
+              /* Logged-out: a single text link. Registration is the second tab of the sign-in dialog. */
+              <button
+                type="button"
+                onClick={() => openAuthModal('signin')}
+                className="min-h-[44px] text-[13px] font-medium text-charcoal-800 hover:text-forest-900 px-3 py-2 rounded-full hover:bg-charcoal-900/[0.04] transition-colors duration-200 whitespace-nowrap press-scale focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
+              >
+                Sign in
+              </button>
             )}
 
-            {/* List Property Main CTA */}
+            {/* List Property Main CTA (opens the listing wizard for everyone, signed in or not) */}
             <button
               type="button"
               onClick={() => setIsListPropertyOpen(true)}
-              className="min-h-[40px] sm:min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 text-[13px] font-medium px-4 py-2 rounded-full shadow-2xs transition-[background-color,transform] duration-200 flex items-center whitespace-nowrap press-scale"
+              className="min-h-[40px] sm:min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 text-[13px] font-medium px-4 py-2 rounded-full shadow-2xs transition-[background-color,transform] duration-200 flex items-center whitespace-nowrap press-scale focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3ED]"
             >
               <span>Get started</span>
             </button>

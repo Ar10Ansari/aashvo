@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, ShieldCheck, Lock, FileText, AlertTriangle, CheckCircle2 } from 'lucide-react';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type LegalTab = 'privacy' | 'terms' | 'safety';
 
@@ -16,14 +19,45 @@ export const LegalInfoModal: React.FC<LegalInfoModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<LegalTab>(initialTab);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab, isOpen]);
 
+  // Move focus into the dialog when it opens and hand it back to the opener when it closes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    return () => {
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      // Keep Tab and Shift+Tab inside the dialog while it is open.
+      const dialog = dialogRef.current;
+      if (e.key !== 'Tab' || !dialog) return;
+      const focusable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      const outside = !dialog.contains(active);
+      if (e.shiftKey && (active === first || active === dialog || outside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || outside)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
@@ -40,8 +74,10 @@ export const LegalInfoModal: React.FC<LegalInfoModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="legal-modal-title"
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#FBF9F5] rounded-3xl max-w-2xl w-full max-h-[88dvh] shadow-2xl border border-charcoal-200/80 flex flex-col overflow-hidden"
+        className="focus:outline-none bg-[#FBF9F5] rounded-3xl max-w-2xl w-full max-h-[88dvh] shadow-2xl border border-charcoal-200/80 flex flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 bg-[#F5F3ED] border-b border-charcoal-200/70 flex items-center justify-between gap-3">

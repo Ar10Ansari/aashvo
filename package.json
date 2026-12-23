@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "apps/api",
     "packages/contracts"
@@ -13,7 +16,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src apps/api/src",
-    "format:check": "prettier --check \"src/{utils,services/tensorpassService.ts,components/security/**,components/ai/AashvoAiConnectDrawer.tsx}\" \"apps/api/src/modules/{mcp,jobs}/*.ts\"",
+    "format:check": "prettier --check \"src/{utils/**,services/tensorpassService.ts,components/security/**,components/ai/AashvoAiConnectDrawer.tsx}\" \"apps/api/src/modules/{mcp,jobs}/*.ts\"",
     "release:gate": "node scripts/release-gate.cjs",
     "test": "vitest run src",
     "test:watch": "vitest src",
@@ -31,8 +34,7 @@
     "framer-motion": "^11.18.2",
     "lucide-react": "^0.474.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "three": "^0.170.0"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -41,7 +43,6 @@
     "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
-    "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "eslint": "^10.17.0",

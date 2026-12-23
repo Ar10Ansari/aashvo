@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -34,7 +34,16 @@ const QUICK_STARTERS = [
   'Check my saved listings',
 ];
 
-export const AashvoAiConnectDrawer: React.FC = () => {
+interface AashvoAiConnectDrawerProps {
+  /** Controlled open state. When set, the host renders the launcher (see App.tsx). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+export const AashvoAiConnectDrawer: React.FC<AashvoAiConnectDrawerProps> = ({
+  open,
+  onOpenChange,
+}) => {
   const {
     properties,
     currentUser,
@@ -46,7 +55,16 @@ export const AashvoAiConnectDrawer: React.FC = () => {
   } = useApp();
 
   const shouldReduceMotion = useReducedMotion();
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const isOpen = isControlled ? open : internalOpen;
+  const setIsOpen = useCallback(
+    (next: boolean) => {
+      if (!isControlled) setInternalOpen(next);
+      onOpenChange?.(next);
+    },
+    [isControlled, onOpenChange],
+  );
   const [connState, setConnState] = useState<ConnectionState>(() => tensorpassService.getState());
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<AssistantTurnMessage[]>([]);
@@ -85,7 +103,7 @@ export const AashvoAiConnectDrawer: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, pendingApproval]);
+  }, [isOpen, pendingApproval, setIsOpen]);
 
   const handleStop = () => {
     abortRef.current?.abort();
@@ -181,17 +199,19 @@ export const AashvoAiConnectDrawer: React.FC = () => {
 
   return (
     <>
-      {/* Floating Concierge Launcher */}
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        data-testid="open-ai-concierge-btn"
-        aria-label="Open AASHVO AI Concierge"
-        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 rounded-full bg-forest-900 hover:bg-forest-950 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-sand-300/25 transition-all hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
-      >
-        <Sparkles className="w-4 h-4 text-sand-300" />
-        <span>AASHVO AI</span>
-      </button>
+      {/* Floating Concierge Launcher (standalone only; App.tsx renders it when controlled) */}
+      {!isControlled && (
+        <button
+          type="button"
+          onClick={() => setIsOpen(true)}
+          data-testid="open-ai-concierge-btn"
+          aria-label="Open AASHVO AI Concierge"
+          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 rounded-full bg-forest-900 hover:bg-forest-950 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-sand-300/25 transition-all hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
+        >
+          <Sparkles className="w-4 h-4 text-sand-300" />
+          <span>AASHVO AI</span>
+        </button>
+      )}
 
       <AnimatePresence>
         {isOpen && (

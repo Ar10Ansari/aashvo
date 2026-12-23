@@ -1,15 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { AppProvider } from '../context/AppContext';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { AppProvider, useApp } from '../context/AppContext';
+import { AuthModal } from '../components/auth/AuthModal';
 import { Hero } from '../components/hero/Hero';
-import { SpatialShowcaseSection } from '../components/showcase/SpatialShowcaseSection';
 import { PropertyComparisonModal } from '../components/property/PropertyComparisonModal';
 import { LegalInfoModal } from '../components/legal/LegalInfoModal';
 import { MobileBottomNav } from '../components/layout/MobileBottomNav';
 import { Navbar } from '../components/layout/Navbar';
 import { SEED_PROPERTIES } from '../data/seedData';
 
-describe('Apple-Level Premium UI, 3D Stage & Complete Workflows', () => {
+describe('Apple-Level Premium UI & Complete Workflows', () => {
   it('renders Hero with above-the-fold architectural art stage and core search controls', () => {
     render(
       <AppProvider>
@@ -24,27 +24,6 @@ describe('Apple-Level Premium UI, 3D Stage & Complete Workflows', () => {
     expect(screen.getByLabelText(/Locality \/ City/i)).toBeDefined();
     expect(screen.getByLabelText(/Max Budget/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /Search/i })).toBeDefined();
-  });
-
-  it('renders SpatialShowcaseSection with interactive living modes and camera presets', () => {
-    render(
-      <AppProvider>
-        <SpatialShowcaseSection />
-      </AppProvider>,
-    );
-
-    expect(screen.getByText(/Interactive 3D Pavilion/i)).toBeDefined();
-    const familyBtn = screen.getByRole('button', { name: /Family Stays/i });
-    fireEvent.click(familyBtn);
-    expect(
-      screen.getByText(/Warm Private Rooms Inside Verified Family Homes/i),
-    ).toBeDefined();
-
-    const entireBtn = screen.getByRole('button', { name: /Entire Flats/i });
-    fireEvent.click(entireBtn);
-    expect(
-      screen.getByText(/Independent Studios & Apartments With Audited Costs/i),
-    ).toBeDefined();
   });
 
   it('renders PropertyComparisonModal side-by-side itemized financial breakdowns', () => {
@@ -125,5 +104,104 @@ describe('Apple-Level Premium UI, 3D Stage & Complete Workflows', () => {
     expect(toggles).toHaveLength(1);
     fireEvent.click(toggles[0]);
     expect(screen.getByText(/Aashvo Connect \(Swipe & Matches\)/i)).toBeDefined();
+  });
+
+  const AuthProbe = () => {
+    const { isAuthOpen, authModalMode, isListPropertyOpen } = useApp();
+    return (
+      <>
+        <output data-testid="auth-probe">{isAuthOpen ? authModalMode : 'closed'}</output>
+        <output data-testid="listing-probe">{isListPropertyOpen ? 'open' : 'closed'}</output>
+      </>
+    );
+  };
+
+  it('logged-out header offers one Sign in link and a Get started CTA that opens the listing wizard', () => {
+    render(
+      <AppProvider>
+        <Navbar />
+        <AuthProbe />
+      </AppProvider>,
+    );
+    const probe = screen.getByTestId('auth-probe');
+
+    // jsdom ignores breakpoints: the desktop link plus the mobile quick link, and no Register.
+    expect(screen.getAllByRole('button', { name: /^Sign in$/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /^Register$/i })).toBeNull();
+    expect(probe.textContent).toBe('closed');
+
+    // Get started is the listing CTA: it opens the wizard without forcing sign-up first.
+    fireEvent.click(screen.getByRole('button', { name: /^Get started$/ }));
+    expect(screen.getByTestId('listing-probe').textContent).toBe('open');
+    expect(probe.textContent).toBe('closed');
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Sign in$/ })[0]);
+    expect(probe.textContent).toBe('signin');
+  });
+
+  it('logged-out mobile menu still offers both sign-in and registration', () => {
+    render(
+      <AppProvider>
+        <Navbar />
+        <AuthProbe />
+      </AppProvider>,
+    );
+    const probe = screen.getByTestId('auth-probe');
+    const toggle = screen.getByRole('button', { name: /Toggle navigation menu/i });
+
+    fireEvent.click(toggle);
+    const drawer = document.getElementById('mobile-menu-drawer') as HTMLElement;
+    fireEvent.click(within(drawer).getByRole('button', { name: /^Register$/ }));
+    expect(probe.textContent).toBe('signup');
+
+    fireEvent.click(toggle);
+    const reopened = document.getElementById('mobile-menu-drawer') as HTMLElement;
+    fireEvent.click(within(reopened).getByRole('button', { name: /^Sign in$/ }));
+    expect(probe.textContent).toBe('signin');
+  });
+
+  it('registration consent links open the legal modal over the auth modal and hand focus back', () => {
+    const LegalHost = () => {
+      const { isLegalModalOpen, setIsLegalModalOpen, legalModalTab } = useApp();
+      return (
+        <LegalInfoModal
+          isOpen={isLegalModalOpen}
+          onClose={() => setIsLegalModalOpen(false)}
+          initialTab={legalModalTab}
+        />
+      );
+    };
+    render(
+      <AppProvider>
+        <AuthModal onClose={vi.fn()} />
+        <LegalHost />
+      </AppProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Register$/ }));
+    const nameInput = screen.getByPlaceholderText(/Priya Sharma/i) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Asha Rao' } });
+    const authLayer = screen.getByRole('dialog').parentElement as HTMLElement;
+
+    const cases = [
+      [/^Terms of Service$/, /Marketplace Participation & Transparency Terms/i],
+      [/^Privacy Policy$/, /Strict Address & Contact Privacy Architecture/i],
+      [/^Zero-Advance-Payment Safety Policy$/, /Zero Advance Token Payment Rule/i],
+    ] as const;
+    for (const [linkName, heading] of cases) {
+      const link = screen.getByRole('button', { name: linkName });
+      link.focus();
+      fireEvent.click(link);
+      expect(screen.getByText(heading)).toBeDefined();
+      expect(authLayer.hasAttribute('inert')).toBe(true);
+
+      // Focus moves into the legal dialog; closing it must return focus to the consent link.
+      screen.getByRole('button', { name: /Got it/i }).focus();
+      expect(document.activeElement).not.toBe(link);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByText(heading)).toBeNull();
+      expect(authLayer.hasAttribute('inert')).toBe(false);
+      expect(document.activeElement).toBe(link);
+    }
+    expect(nameInput.value).toBe('Asha Rao');
   });
 });

@@ -27,9 +27,30 @@ interface AuthModalProps {
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'recovery';
 
+// Inline legal links inside the registration consent line. Always underlined so they
+// are distinguishable from the surrounding sentence by more than colour alone.
+const LEGAL_LINK_CLASS =
+  'inline font-semibold text-forest-700 underline underline-offset-2 hover:text-forest-900 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600';
+
 export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
-  const { setCurrentUser, authModalMode, setAuthModalMode } = useApp();
+  const { setCurrentUser, authModalMode, setAuthModalMode, openLegalModal, isLegalModalOpen } =
+    useApp();
   const [mode, setMode] = useState<AuthMode>((authModalMode as AuthMode) || 'signin');
+
+  // The legal modal stacks above this dialog. While it is open this dialog is inert (no
+  // keyboard or screen-reader access to the covered form); on close, focus returns to the
+  // consent link that opened it.
+  const legalTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const openLegalFromConsent =
+    (tab: 'terms' | 'privacy' | 'safety') => (e: React.MouseEvent<HTMLButtonElement>) => {
+      legalTriggerRef.current = e.currentTarget;
+      openLegalModal(tab);
+    };
+  React.useEffect(() => {
+    if (isLegalModalOpen || !legalTriggerRef.current) return;
+    legalTriggerRef.current.focus();
+    legalTriggerRef.current = null;
+  }, [isLegalModalOpen]);
 
   // Form states
   const [fullName, setFullName] = useState('');
@@ -337,6 +358,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-charcoal-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
       onClick={onClose}
+      {...(isLegalModalOpen ? { inert: '' } : {})}
     >
       <div
         className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-charcoal-100 my-auto"
@@ -583,8 +605,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 )}
               </div>
 
+              {/* Consent line: each policy with a tab in the legal modal opens it on that tab.
+                  The legal modal stacks above this one, so the typed form values are kept. */}
               <p className="text-[11px] text-charcoal-400 leading-relaxed">
-                By registering, you agree to Aashvo&apos;s Community Guidelines and Zero-Advance-Payment Safety Policy.
+                By registering, you agree to Aashvo&apos;s{' '}
+                <button
+                  type="button"
+                  onClick={openLegalFromConsent('terms')}
+                  aria-haspopup="dialog"
+                  className={LEGAL_LINK_CLASS}
+                >
+                  Terms of Service
+                </button>
+                ,{' '}
+                <button
+                  type="button"
+                  onClick={openLegalFromConsent('privacy')}
+                  aria-haspopup="dialog"
+                  className={LEGAL_LINK_CLASS}
+                >
+                  Privacy Policy
+                </button>
+                , Community Guidelines and{' '}
+                <button
+                  type="button"
+                  onClick={openLegalFromConsent('safety')}
+                  aria-haspopup="dialog"
+                  className={LEGAL_LINK_CLASS}
+                >
+                  Zero-Advance-Payment Safety Policy
+                </button>
+                .
               </p>
 
               <TurnstileWidget action="register" onTokenChange={setTurnstileToken} />

@@ -27,6 +27,10 @@ export const Hero: React.FC = () => {
       ? flatmates.length
       : properties.filter(p => p.status === 'active').length;
 
+  // The navbar's generic "places" view is shown under Entire Flats in the discovery
+  // section's own tab switcher, so the hero pill mirrors that.
+  const isEntireFlatsActive = activeTab === 'entire_flats' || activeTab === 'places';
+
   const animProps = (delay: number) =>
     shouldReduceMotion
       ? {}
@@ -52,14 +56,14 @@ export const Hero: React.FC = () => {
         >
           <div className="flex items-center space-x-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-forest-600" aria-hidden="true" />
-            <span className="text-[11px] font-semibold tracking-[0.14em] uppercase text-forest-700">
+            <span className="text-xs font-semibold tracking-[0.12em] sm:tracking-[0.14em] uppercase text-forest-700">
               Made for moving, anywhere in India
             </span>
           </div>
-          <span className="hidden sm:inline text-charcoal-400 text-[11px]" aria-hidden="true">
+          <span className="hidden sm:inline text-charcoal-400 text-xs" aria-hidden="true">
             •
           </span>
-          <span className="hidden sm:inline text-[11px] text-charcoal-600 font-medium tracking-wide">
+          <span className="hidden sm:inline text-xs text-charcoal-600 font-medium tracking-wide">
             100% Zero-Brokerage for Owners
           </span>
         </motion.div>
@@ -76,7 +80,7 @@ export const Hero: React.FC = () => {
         {/* Supporting Copy & Tagline */}
         <motion.p
           {...animProps(0.1)}
-          className="text-[11px] sm:text-[15px] text-charcoal-700 max-w-xl mx-auto font-normal leading-snug mb-1.5 sm:mb-2.5"
+          className="text-xs sm:text-[15px] text-charcoal-700 max-w-xl mx-auto font-normal leading-snug mb-1.5 sm:mb-2.5"
         >
           Find your flatmate, your room, or a family stay.{' '}
           <span className="font-semibold text-forest-800 whitespace-nowrap">
@@ -89,14 +93,20 @@ export const Hero: React.FC = () => {
           {...animProps(0.14)}
           className="flex justify-center mb-3 sm:mb-4"
         >
-          <div className="inline-grid grid-cols-3 sm:inline-flex items-center p-1 bg-charcoal-900/[0.05] rounded-full max-w-full gap-0.5 sm:gap-1">
+          {/* The pills are the hero's only category control (the search panel no longer repeats it) */}
+          <div
+            role="group"
+            aria-label="Living category"
+            className="inline-grid grid-cols-3 sm:inline-flex items-center p-1 bg-charcoal-900/[0.05] rounded-full max-w-full gap-0.5 sm:gap-1"
+          >
             <button
               type="button"
+              aria-pressed={activeTab === 'flatmates'}
               onClick={() => {
                 setActiveTab('flatmates');
                 handleSearchClick();
               }}
-              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center space-x-1.5 px-3 sm:px-5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-5 py-1.5 rounded-full text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
                 activeTab === 'flatmates'
                   ? 'bg-forest-800 text-ivory-50 shadow-2xs'
                   : 'text-charcoal-700 hover:text-charcoal-900'
@@ -109,11 +119,12 @@ export const Hero: React.FC = () => {
 
             <button
               type="button"
+              aria-pressed={activeTab === 'family_stays'}
               onClick={() => {
                 setActiveTab('family_stays');
                 handleSearchClick();
               }}
-              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center space-x-1.5 px-3 sm:px-5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-5 py-1.5 rounded-full text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
                 activeTab === 'family_stays'
                   ? 'bg-forest-800 text-ivory-50 shadow-2xs'
                   : 'text-charcoal-700 hover:text-charcoal-900'
@@ -121,19 +132,20 @@ export const Hero: React.FC = () => {
             >
               <Home className="hidden sm:inline w-3.5 h-3.5 text-sand-500 shrink-0" />
               <span>Family Stays</span>
-              <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider bg-sand-200/90 text-forest-950 px-1.5 py-0.5 rounded-full">
+              <span className="hidden md:inline text-xs font-bold uppercase tracking-wider leading-none bg-sand-200/90 text-forest-950 px-1.5 py-1 rounded-full">
                 Meals
               </span>
             </button>
 
             <button
               type="button"
+              aria-pressed={isEntireFlatsActive}
               onClick={() => {
                 setActiveTab('entire_flats');
                 handleSearchClick();
               }}
-              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center space-x-1.5 px-3 sm:px-4 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
-                activeTab === 'entire_flats'
+              className={`min-h-[40px] sm:min-h-[44px] flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold press-scale transition-[background-color,color,transform] duration-200 whitespace-nowrap ${
+                isEntireFlatsActive
                   ? 'bg-forest-800 text-ivory-50 shadow-2xs'
                   : 'text-charcoal-700 hover:text-charcoal-900'
               }`}
@@ -151,12 +163,18 @@ export const Hero: React.FC = () => {
           className="apple-bezel-shell rounded-[24px] p-1 sm:p-1.5 max-w-4xl mx-auto"
         >
           <div className="bg-white rounded-[20px] p-1.5 sm:p-2.5 border border-charcoal-100/70">
-            <div className="grid grid-cols-2 sm:grid-cols-12 gap-1.5 sm:gap-2 items-center">
+            {/* Category is chosen with the pills above, so the panel only carries where + how much.
+                Phones: locality on its own row, budget + search share the second row.
+                sm and up: one row — locality takes the free space, budget gets a fixed column
+                wide enough for its longest option, and the search button sizes to its label.
+                Select and button padding only loosen from md up: at 640px the result count on the
+                button would otherwise squeeze the longest locality into an ellipsis. */}
+            <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_9rem_auto] lg:grid-cols-[minmax(0,1fr)_10.5rem_auto] gap-1.5 sm:gap-2 items-center">
               {/* Locality Input */}
-              <div className="col-span-2 sm:col-span-4 text-left px-2 sm:px-2.5 sm:border-r border-charcoal-100">
+              <div className="col-span-2 sm:col-span-1 min-w-0 text-left px-2 sm:px-2.5 sm:border-r border-charcoal-100">
                 <label
                   htmlFor="hero-locality-select"
-                  className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1 leading-none pt-0.5"
+                  className="text-xs font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1 leading-none pb-0.5"
                 >
                   <MapPin className="w-3 h-3 text-forest-700 shrink-0" />
                   <span>Locality / City</span>
@@ -165,7 +183,7 @@ export const Hero: React.FC = () => {
                   id="hero-locality-select"
                   value={filters.locality}
                   onChange={e => setFilters(prev => ({ ...prev, locality: e.target.value }))}
-                  className="w-full min-h-[44px] bg-transparent pr-5 text-xs lg:text-sm font-semibold text-charcoal-900 focus:outline-none cursor-pointer truncate"
+                  className="w-full min-h-[44px] bg-transparent rounded-md pr-2 md:pr-5 text-xs lg:text-sm font-semibold text-charcoal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest-700 cursor-pointer truncate"
                 >
                   {POPULAR_LOCALITIES.map(loc => (
                     <option key={loc} value={loc}>
@@ -175,52 +193,20 @@ export const Hero: React.FC = () => {
                 </select>
               </div>
 
-              {/* Living Category */}
-              <div className="col-span-1 sm:col-span-3 text-left px-2 sm:px-2.5 sm:border-r border-charcoal-100">
-                <label
-                  htmlFor="hero-room-type-select"
-                  className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1 leading-none pt-0.5"
-                >
-                  <Home className="w-3 h-3 text-forest-700 shrink-0" />
-                  <span className="truncate">Category</span>
-                </label>
-                <select
-                  id="hero-room-type-select"
-                  value={filters.roomType}
-                  onChange={e => {
-                    const val = e.target.value;
-                    setFilters(prev => ({ ...prev, roomType: val }));
-                    if (val === 'family_stay') {
-                      setActiveTab('family_stays');
-                    } else if (val === 'entire_flat') {
-                      setActiveTab('entire_flats');
-                    } else {
-                      setActiveTab('flatmates');
-                    }
-                  }}
-                  className="w-full min-h-[44px] bg-transparent pr-5 text-xs lg:text-sm font-semibold text-charcoal-900 focus:outline-none cursor-pointer truncate"
-                >
-                  <option value="all">All Living Options</option>
-                  <option value="private_room">Flatmates & Shared Rooms</option>
-                  <option value="family_stay">Family Stays (Resident Hosts)</option>
-                  <option value="entire_flat">Entire Flats (1BHK/2BHK)</option>
-                </select>
-              </div>
-
               {/* Max Budget */}
-              <div className="col-span-1 sm:col-span-3 text-left px-2 sm:px-3">
+              <div className="col-span-1 min-w-0 text-left px-2 sm:px-2.5">
                 <label
                   htmlFor="hero-budget-select"
-                  className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-charcoal-500 flex items-center space-x-1 leading-none pt-0.5"
+                  className="text-xs font-bold uppercase tracking-wider text-charcoal-600 flex items-center space-x-1 leading-none pb-0.5"
                 >
                   <IndianRupee className="w-3 h-3 text-forest-700 shrink-0" />
-                  <span className="truncate">Max Budget</span>
+                  <span className="whitespace-nowrap">Max Budget</span>
                 </label>
                 <select
                   id="hero-budget-select"
                   value={filters.maxBudget}
                   onChange={e => setFilters(prev => ({ ...prev, maxBudget: Number(e.target.value) }))}
-                  className="w-full min-h-[44px] bg-transparent pr-5 text-xs lg:text-sm font-semibold text-charcoal-900 focus:outline-none cursor-pointer tabular-nums"
+                  className="w-full min-h-[44px] bg-transparent rounded-md pr-2 md:pr-5 text-xs lg:text-sm font-semibold text-charcoal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest-700 cursor-pointer tabular-nums"
                 >
                   <option value="15000">₹15,000 / mo</option>
                   <option value="25000">₹25,000 / mo</option>
@@ -230,11 +216,11 @@ export const Hero: React.FC = () => {
               </div>
 
               {/* Search Action CTA */}
-              <div className="col-span-2 sm:col-span-2">
+              <div className="col-span-1">
                 <button
                   type="button"
                   onClick={handleSearchClick}
-                  className="w-full min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 font-medium py-2 px-4 rounded-full flex items-center justify-center space-x-1.5 press-scale transition-[background-color,transform,box-shadow] duration-200 shadow-sm hover:shadow"
+                  className="w-full min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 font-medium py-2 px-4 md:px-5 lg:px-7 rounded-full flex items-center justify-center space-x-1.5 press-scale transition-[background-color,transform,box-shadow] duration-200 shadow-sm hover:shadow"
                 >
                   <Search className="w-3.5 h-3.5 text-sand-300 shrink-0" />
                   <span className="text-[13px] whitespace-nowrap">

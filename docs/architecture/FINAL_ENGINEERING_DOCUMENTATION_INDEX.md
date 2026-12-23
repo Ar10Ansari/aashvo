@@ -89,16 +89,12 @@ All engineering documentation for AASHVO is centralized in `docs/`:
 
 ### 2.11 Legacy Supabase Status & Decoupling Strategy
 - **[LEGACY_SUPABASE_STATUS.md](file:///d:/Projects/AASHVO/docs/LEGACY_SUPABASE_STATUS.md):** Exhaustive audit of all Supabase assets, air-gapped status, and rollback policy.
-- **[REPOSITORY_CLEANUP_AUDIT.md](file:///d:/Projects/AASHVO/docs/REPOSITORY_CLEANUP_AUDIT.md):** Historical maintenance log of initial repository cleanup.
 
 ---
 
-## 3. Archived Documentation Directory (`docs/archive/`)
+## 3. Archived Documentation (git history)
 
-The 68 archived documents in `docs/archive/` represent historical milestones:
-- Initial Sprint Reports: `SPRINT_0` through `SPRINT_4` completion reports, contracts, and security audits.
-- Master Release Audits: Initial release audits, deployment runbooks, and sign-off memos.
-- Legacy Exploration: Early Supabase activation checklists, prototype SQL audits, and preliminary technical architecture stubs.
+Historical sprint reports, master release audits, and legacy exploration documents were removed from the working tree (formerly `docs/archive/` and `docs/audits/`). They remain recoverable from git history.
 
 ---
 

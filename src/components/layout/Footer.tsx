@@ -15,20 +15,20 @@ export const Footer: React.FC = () => {
   } = useApp();
 
   return (
-    <footer className="bg-[#0E1311] text-ivory-100 pt-16 sm:pt-20 pb-24 md:pb-14 border-t border-white/[0.06]">
+    <footer className="bg-[#0E1311] text-ivory-100 pt-10 sm:pt-20 pb-24 md:pb-14 border-t border-white/[0.06]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Provider Call to Action Banner */}
         <ScrollReveal>
-          <div className="relative overflow-hidden bg-[#152B20] rounded-[32px] p-8 sm:p-12 mb-14 sm:mb-16 border border-white/[0.08] shadow-apple flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="relative overflow-hidden bg-[#152B20] rounded-[28px] sm:rounded-[32px] p-5 sm:p-12 mb-8 sm:mb-16 border border-white/[0.08] shadow-apple flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sand-400/15 blur-3xl"
             />
             <div className="max-w-2xl relative z-10">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-sand-300 block">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-sand-300 block">
                 For Property Owners Across India
               </span>
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-2.5 mb-2.5 tracking-[-0.02em]">
+              <h2 className="font-serif text-xl sm:text-3xl font-semibold text-white mt-2 sm:mt-2.5 mb-2 sm:mb-2.5 tracking-[-0.02em]">
                 Have a flat or room to share?
               </h2>
               <p className="text-ivory-200/85 text-sm leading-relaxed">
@@ -48,8 +48,8 @@ export const Footer: React.FC = () => {
         </ScrollReveal>
 
         {/* Main Footer Links (High-Contrast WCAG AA on dark charcoal surface) */}
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 pb-10 border-b border-charcoal-700/80">
-          <div className="md:col-span-2 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-5 sm:gap-8 pb-6 sm:pb-10 border-b border-charcoal-700/80">
+          <div className="md:col-span-2 space-y-2.5 sm:space-y-4">
             <div className="flex items-baseline space-x-1">
               <span className="font-serif text-3xl font-bold tracking-tight text-white">aashvo</span>
               <span className="w-2 h-2 rounded-full bg-sand-400 inline-block" />
@@ -70,10 +70,10 @@ export const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-3">
+            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-1 md:mb-3">
               Explore Living
             </h3>
-            <ul className="space-y-1 text-xs text-ivory-200/90">
+            <ul className="grid grid-cols-2 gap-x-4 md:block md:space-y-1 text-xs text-ivory-200/90">
               <li>
                 <a href="#discovery-section" className="min-h-[44px] inline-flex items-center py-2 hover:text-sand-300 transition-colors">
                   Find Flatmates & Roommates
@@ -107,10 +107,10 @@ export const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-3">
+            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-1 md:mb-3">
               Trust, Safety & Help
             </h3>
-            <ul className="space-y-1 text-xs text-ivory-200/90">
+            <ul className="grid grid-cols-2 gap-x-4 md:block md:space-y-1 text-xs text-ivory-200/90">
               <li>
                 <button
                   type="button"
@@ -153,10 +153,10 @@ export const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-3">
+            <h3 className="font-serif text-sm font-semibold text-white uppercase tracking-wider mb-1 md:mb-3">
               Legal & Privacy
             </h3>
-            <ul className="space-y-1 text-xs text-ivory-200/90">
+            <ul className="grid grid-cols-2 gap-x-4 md:block md:space-y-1 text-xs text-ivory-200/90">
               <li>
                 <button
                   type="button"
@@ -198,7 +198,7 @@ export const Footer: React.FC = () => {
         </div>
 
         {/* Bottom copyright */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-ivory-200/85 gap-4">
+        <div className="pt-5 sm:pt-8 flex flex-col sm:flex-row items-center justify-between text-center sm:text-left text-xs text-ivory-200/85 gap-2 sm:gap-4">
           <p>© {new Date().getFullYear()} Aashvo. All rights reserved. Pan-India Affordable Living.</p>
           <p className="flex items-center space-x-1 font-serif text-sand-300 italic">
             <span>Find your place. Find your people.</span>

@@ -1,19 +1,64 @@
-# Aashvo Production Robots Configuration
-# Canonical domain: https://aashvo.vercel.app/
+# Aashvo robots.txt
+# Canonical origin: https://aashvo.vercel.app/
+#
+# Policy: all public content is open to search engines, answer engines and
+# AI assistants. The only excluded path is /api/ (machine endpoints, not content).
+# A crawler that matches a named group ignores the "*" group, so every group
+# below repeats the /api/ rule on purpose. Disallow is listed before Allow so
+# that first-match parsers and longest-match parsers (RFC 9309) agree.
 
 User-agent: *
-Allow: /
-Allow: /llms.txt
-Allow: /sitemap.xml
-
-# Disallow private user portals, auth callbacks, private APIs, and administrative consoles
-Disallow: /admin
-Disallow: /auth/
 Disallow: /api/
-Disallow: /tickets/
-Disallow: /disputes/
-Disallow: /reports/
-Disallow: /dashboard
+Allow: /
 
-# Discovery Sitemaps
+# --- OpenAI ---
+User-agent: GPTBot
+Disallow: /api/
+Allow: /
+
+User-agent: OAI-SearchBot
+Disallow: /api/
+Allow: /
+
+User-agent: ChatGPT-User
+Disallow: /api/
+Allow: /
+
+# --- Anthropic ---
+User-agent: ClaudeBot
+Disallow: /api/
+Allow: /
+
+User-agent: Claude-SearchBot
+Disallow: /api/
+Allow: /
+
+User-agent: Claude-User
+Disallow: /api/
+Allow: /
+
+# --- Perplexity ---
+User-agent: PerplexityBot
+Disallow: /api/
+Allow: /
+
+# --- Google (Gemini grounding and training control token) ---
+User-agent: Google-Extended
+Disallow: /api/
+Allow: /
+
+# --- Apple (Apple Intelligence training control token) ---
+User-agent: Applebot-Extended
+Disallow: /api/
+Allow: /
+
+# --- Common Crawl ---
+User-agent: CCBot
+Disallow: /api/
+Allow: /
+
+# Machine-readable summaries for AI assistants:
+#   https://aashvo.vercel.app/llms.txt
+#   https://aashvo.vercel.app/llms-full.txt
+
 Sitemap: https://aashvo.vercel.app/sitemap.xml

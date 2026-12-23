@@ -1,5 +1,7 @@
 name: Web CI
 
+# feat/cto-platform-stabilization stays in the triggers while render.staging.yaml
+# auto-deploys the staging services from that branch.
 on:
   pull_request:
     branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
@@ -21,5 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run contracts:build
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
       - run: npm run build
       - run: npm test

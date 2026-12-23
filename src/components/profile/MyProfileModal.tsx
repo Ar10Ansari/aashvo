@@ -425,7 +425,7 @@ export const MyProfileModal: React.FC<MyProfileModalProps> = ({
                     <h3 className="font-semibold text-charcoal-900 text-base">{currentUser?.name}</h3>
                     <p className="text-xs text-charcoal-500">Verified Aashvo Member</p>
                     <span className="inline-block mt-1 text-[10px] bg-sand-200 text-forest-900 font-bold px-2 py-0.5 rounded-full">
-                      5-Dimension Lifestyle Verified
+                      7-Dimension Compatibility Matching
                     </span>
                   </div>
                 </div>

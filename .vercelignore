@@ -13,6 +13,3 @@ apps/api/prisma/
 apps/api/dist/
 apps/api/scratch/
 apps/api/.env*
-FINAL_*.md
-OWNER_ACTIONS_REQUIRED.md
-PRODUCTION_LAUNCH_CHECKLIST.md

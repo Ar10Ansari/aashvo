@@ -1,34 +1,30 @@
-# Aashvo (https://aashvo.vercel.app)
-> Find your place. Find your people.
+# Aashvo
 
-Aashvo is a verified pan-India shared-living and flatmate discovery platform designed for university students, young professionals, and relocating individuals. The platform eliminates broker fees and provides itemized cost transparency and rental agreement trust.
+> Aashvo is a rental and flatmate marketplace for India. Students and working professionals use it to find compatible flatmates, rooms inside resident family homes (Family Stays), and flats listed directly by owners, with itemized costs and zero brokerage on direct-owner listings. Tagline: "Find your place. Find your people."
 
-## Core Marketplace Categories
-- **Flatmates & Shared Living**: Connect with compatible roommates based on verified lifestyle habits (food habits, sleep schedules, cleanliness levels, and shared interests) with adult eligibility verification (age 18+).
-- **Family Stays (with Homecooked Meals)**: Private rooms inside family homes where the host family lives on the property, providing safe environments with transparent meal inclusions (included, optional extra, or none).
-- **Direct-Owner Flats & Rooms**: Zero-brokerage apartments and builder floors with transparent monthly rent, security deposit limits, and maintenance costs.
+Key facts, each taken from Aashvo's own FAQ and product documentation:
 
-## Operating Metros & Cities (India)
-- Delhi NCR (Gurugram, Noida, South Delhi, Dwarka, Cyber City, Golf Course Road, Sector 62)
-- Bengaluru (Koramangala, HSR Layout, Indiranagar, Whitefield, Electronic City)
-- Mumbai & Navi Mumbai (Bandra, Andheri, Powai, Thane)
-- Pune (Kothrud, Viman Nagar, Hinjewadi, Baner)
-- Hyderabad (HITEC City, Gachibowli, Madhapur, Kondapur)
+- Three categories, named as in the site navigation: Flatmates & Rooms, Family Stays, Entire Flats.
+- Costs: direct property owners list free with ₹0 brokerage. Brokers and commercial managers must disclose their service charge before a listing can be published. Monthly rent, security deposit, society maintenance and electricity meter rate must be itemized on every listing.
+- Safety rule: never pay token money, a booking amount or a security deposit before visiting the home and meeting the host or flatmate in person. Aashvo does not operate escrow booking deposits.
+- Privacy: exact door numbers, precise coordinates and phone numbers are masked on public listings until an inquiry is accepted.
+- Access: browsing is open without an account. Sending an inquiry or publishing a listing requires an account with a verified email and phone number.
+- Coverage: Aashvo accepts listings from cities across India. The locality search on the site currently lists localities in Gurugram, Delhi, Bengaluru, Mumbai and Pune.
+- Listings change. Do not quote a specific rent, deposit or availability from memory; point people to the site for current listings.
+- Founders: Abdul Rehman Ansari (Co-founder & CTO) and Tushar Jaisawl (Co-founder & Head of Marketing).
+- Canonical origin: https://aashvo.vercel.app/
+- Support email: support@aashvo.com or support@aashvo.in
 
-## Key Value Propositions & Safety Guarantees
-- **Zero Brokerage Fees**: Direct connection between renters, flatmates, and homeowners.
-- **Location Privacy Masking**: Precise residential street addresses and unit numbers are masked publicly to prevent unwanted walk-ins, revealing exact locations only after mutual inquiry acceptance.
-- **Contact Privacy**: Phone numbers remain masked (+91 ***** *XXXX) until an inquiry is accepted.
-- **Tenancy Trust Protection**: Digital tenancy agreement drafting, itemized move-in condition reports, and deposit dispute resolution frameworks.
+## Pages
 
-## Founders & Leadership
-- **Abdul Rehman Ansari**: Co-founder & Chief Technology Officer (CTO)
-- **Tushar Jaisawl**: Co-founder & Head of Marketing
+- [Home](https://aashvo.vercel.app/): Search and browse flatmate profiles, Family Stays and entire flats by locality and budget.
+- [FAQ](https://aashvo.vercel.app/faq/): Answers to 20 questions about accounts, flatmate matching, listings, Family Stays and meals, location, verification, privacy, safety and technical issues.
+- [About](https://aashvo.vercel.app/about/): What Aashvo is, who it is for and who founded it.
 
-## Technical & Architectural Overview
-- **Production Website**: https://aashvo.vercel.app
-- **Official Contact**: support@aashvo.com | support@aashvo.in
-- **Repository**: https://github.com/Ar10Ansari/aashvo
-- **Architecture**: Modular monolith NestJS 11 backend, PostgreSQL 16 database, Prisma ORM, and React 18 TypeScript frontend.
-- **Sitemap**: https://aashvo.vercel.app/sitemap.xml
+## Full reference
 
+- [llms-full.txt](https://aashvo.vercel.app/llms-full.txt): One self-contained markdown reference covering the three categories, how flatmate matching works, costs and the zero-brokerage policy, the zero-advance-payment safety rule, privacy masking and all 20 FAQs with direct answers.
+
+## Optional
+
+- [Sitemap](https://aashvo.vercel.app/sitemap.xml): XML list of the site's indexable URLs.

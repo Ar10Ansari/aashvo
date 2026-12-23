@@ -1,8 +1,11 @@
 name: AI Service CI
 
+# feat/cto-platform-stabilization stays in the pull_request trigger while
+# render.staging.yaml auto-deploys the staging services from that branch
+# (pushes to it are already covered by 'feat/**').
 on:
   push:
-    branches: [master, infra/neon-staging, feat/cto-platform-stabilization, 'feat/**']
+    branches: [master, infra/neon-staging, 'feat/**']
     paths:
       - 'apps/ai/**'
       - '.github/workflows/ai-ci.yml'
