@@ -2,7 +2,7 @@
 
 Independent NestJS 11 + TypeScript + PostgreSQL (Prisma) backend inside the `Ar10Ansari/aashvo` npm workspace monorepo.
 
-> **Current Status:** Sprint 1 Foundation (configuration validation, health checks, Prisma schema scaffold, structured Pino logging with PII redaction, global standardized error envelope, Helmet/CORS/validation/rate-limiting security foundations, OpenAPI generation, and unit/integration test harness). Domain endpoints (`AuthModule`, `PropertiesModule`, etc.) begin in Sprint 2+ upon CTO sign-off.
+> **Status:** 22 feature modules under `src/modules` (auth, users, profiles, properties, family stays, flatmates, Connect matching, inquiries, visits, agreements, inspections, reviews, disputes, support, notifications, media, the AI gateway and more). The root [README](../../README.md) has the overview.
 
 ---
 
@@ -13,7 +13,7 @@ Independent NestJS 11 + TypeScript + PostgreSQL (Prisma) backend inside the `Ar1
 
 ---
 
-## Workspace Installation & Setup (From Repository Root `D:\Projects\AASHVO`)
+## Workspace Installation & Setup (from the repository root)
 
 ```bash
 # 1. Install workspace dependencies (installs root Vite frontend + packages/contracts + apps/api cleanly)
