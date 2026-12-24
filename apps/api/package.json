@@ -31,7 +31,7 @@
     "class-validator": "^0.14.1",
     "cookie-parser": "^1.4.7",
     "google-auth-library": "^11.3.4",
-    "helmet": "^8.1.0",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "nestjs-pino": "^5.3.1",
     "pino": "^10.1.0",
