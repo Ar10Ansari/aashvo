@@ -62,7 +62,12 @@ if (typeof window.ResizeObserver === 'undefined') {
 window.scrollTo = () => {};
 Element.prototype.scrollIntoView = () => {};
 
-// Ensure clean localStorage for each test run
+// Ensure clean localStorage and a clean address for each test run. The app reads the
+// discovery view from the address when it starts, so one test's URL must not reach the next.
 beforeEach(() => {
   localStorage.clear();
+  // A new entry rather than a rewritten one: a test that closed a dialog under the whole
+  // app may have left a step back under way, and in jsdom only a push cancels it. Left
+  // alone, it would land here and change the address under this test.
+  window.history.pushState(null, '', '/');
 });

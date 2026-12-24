@@ -1,6 +1,5 @@
 import React from 'react';
-import { Target } from 'lucide-react';
-import { Parallax, Reveal, Stagger, StaggerItem, TextReveal } from '../motion';
+import { Reveal, Stagger, StaggerItem, TextReveal } from '../motion';
 
 interface Founder {
   name: string;
@@ -34,7 +33,7 @@ export const OurFounders: React.FC = () => {
   return (
     <section
       id="our-founders"
-      className="py-20 sm:py-28 bg-ivory-100 border-t border-charcoal-900/10 scroll-mt-20"
+      className="py-20 sm:py-28 lg:py-32 bg-ivory-100 border-t border-charcoal-900/10 scroll-mt-16"
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
         {/* Section Header: eyebrow + title on the left, lead on the right */}
@@ -106,32 +105,19 @@ export const OurFounders: React.FC = () => {
           ))}
         </Stagger>
 
-        {/* Shared Mission Statement Card */}
-        <Reveal y={40} duration={0.9}>
-          <div className="on-dark mt-6 sm:mt-8 relative isolate overflow-hidden bg-forest-800 bg-scene-light text-ivory-100 rounded-[2rem] shadow-apple px-6 py-14 sm:px-12 sm:py-24 lg:py-28 text-center">
-            <Parallax
-              speed={0.9}
-              range={160}
-              className="pointer-events-none absolute -z-10 -top-40 inset-x-0 mx-auto w-96 h-96"
-            >
-              <div
-                aria-hidden="true"
-                className="w-full h-full rounded-full bg-sand-400/20 blur-3xl"
-              />
-            </Parallax>
-            <div className="flex items-center justify-center gap-2 text-sand-300 text-caption font-semibold uppercase tracking-[0.14em] mb-6 sm:mb-8">
-              <Target className="w-4 h-4" aria-hidden="true" />
-              <span>Our Shared Mission</span>
-            </div>
-            <TextReveal
-              as="p"
-              by="word"
-              stagger={0.045}
-              text={MISSION}
-              className="font-serif text-title text-ivory-50 font-medium max-w-4xl mx-auto text-balance"
-            />
-          </div>
-        </Reveal>
+        {/* Shared mission: plain serif type on the section itself, no card */}
+        <div className="max-w-4xl mx-auto text-center pt-20 sm:pt-28 lg:pt-32 pb-2 sm:pb-4">
+          <Reveal y={12} duration={0.6}>
+            <span className="eyebrow">Our Shared Mission</span>
+          </Reveal>
+          <TextReveal
+            as="p"
+            by="word"
+            stagger={0.045}
+            text={MISSION}
+            className="font-serif text-title text-ink font-medium mt-5 sm:mt-6 text-balance"
+          />
+        </div>
       </div>
     </section>
   );

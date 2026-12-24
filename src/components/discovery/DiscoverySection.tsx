@@ -6,7 +6,7 @@ import {
   PropertyFilters,
   BUDGET_NO_CAP,
   ALL_LOCALITIES,
-  FILTER_FIELD_CLASS,
+  filterFieldClass,
   FILTER_LABEL_CLASS,
 } from '../property/PropertyFilters';
 import { FlatmateCard } from '../flatmate/FlatmateCard';
@@ -22,12 +22,27 @@ import {
   Scale,
   X,
 } from 'lucide-react';
-import { FoodHabit, MealsOffered, RoomType } from '../../types';
+import { Flatmate, FoodHabit, MealsOffered, Property, RoomType } from '../../types';
+import { isOnListingsTab } from '../../utils/listingTabs';
 import { AskAashvoAiPanel } from '../ai/AskAashvoAiPanel';
 import { Magnetic, Reveal, Stagger, StaggerItem } from '../motion';
 
 /** Seconds between neighbouring cards in a row (spec: 60ms). */
 const CARD_STAGGER = 0.06;
+
+/** The fields a search is matched against. `needle` is already trimmed and lower-cased. */
+const listingMatchesSearch = (prop: Property, needle: string): boolean =>
+  prop.title.toLowerCase().includes(needle) ||
+  prop.locality.toLowerCase().includes(needle) ||
+  prop.city.toLowerCase().includes(needle) ||
+  prop.description.toLowerCase().includes(needle) ||
+  prop.amenities.some((a) => a.toLowerCase().includes(needle));
+
+const flatmateMatchesSearch = (mate: Flatmate, needle: string): boolean =>
+  mate.name.toLowerCase().includes(needle) ||
+  mate.occupation.toLowerCase().includes(needle) ||
+  mate.targetLocalities.some((l) => l.toLowerCase().includes(needle)) ||
+  mate.bio.toLowerCase().includes(needle);
 
 /** "Sector 54 (Golf Course Rd), Gurugram" matches a listing or profile in "Sector 54". */
 function matchesLocality(candidate: string, selected: string): boolean {
@@ -155,34 +170,24 @@ export const DiscoverySection: React.FC = () => {
     'all',
   );
 
+  // Spaces around a search are not part of it: "Saket " finds Saket, as the headings that
+  // quote the search already assume.
+  const searchNeedle = filters.searchQuery.trim().toLowerCase();
+
   // Filter properties logic (memoized to eliminate redundant renders)
   const filteredProperties = useMemo(() => {
     return properties.filter((prop) => {
-      if (prop.status !== 'active') return false;
+      if (!isOnListingsTab(prop, activeTab)) return false;
 
-      if (activeTab === 'family_stays') {
-        if (prop.category !== 'family_stays' && !prop.familyLivesOnProperty) {
-          return false;
-        }
-        if (selectedMealFilter !== 'all' && prop.mealsOffered !== selectedMealFilter) {
-          return false;
-        }
-      } else if (activeTab === 'entire_flats') {
-        if (prop.roomType !== 'entire_flat') {
-          return false;
-        }
+      if (
+        activeTab === 'family_stays' &&
+        selectedMealFilter !== 'all' &&
+        prop.mealsOffered !== selectedMealFilter
+      ) {
+        return false;
       }
 
-      if (filters.searchQuery) {
-        const q = filters.searchQuery.toLowerCase();
-        const match =
-          prop.title.toLowerCase().includes(q) ||
-          prop.locality.toLowerCase().includes(q) ||
-          prop.city.toLowerCase().includes(q) ||
-          prop.description.toLowerCase().includes(q) ||
-          prop.amenities.some((a) => a.toLowerCase().includes(q));
-        if (!match) return false;
-      }
+      if (searchNeedle && !listingMatchesSearch(prop, searchNeedle)) return false;
 
       if (filters.locality && filters.locality !== ALL_LOCALITIES) {
         if (!matchesLocality(prop.locality, filters.locality)) {
@@ -222,20 +227,12 @@ export const DiscoverySection: React.FC = () => {
 
       return true;
     });
-  }, [properties, activeTab, selectedMealFilter, filters]);
+  }, [properties, activeTab, selectedMealFilter, filters, searchNeedle]);
 
   // Filter flatmates logic (memoized to eliminate redundant renders)
   const filteredFlatmates = useMemo(() => {
     return flatmates.filter((mate) => {
-      if (filters.searchQuery) {
-        const q = filters.searchQuery.toLowerCase();
-        const match =
-          mate.name.toLowerCase().includes(q) ||
-          mate.occupation.toLowerCase().includes(q) ||
-          mate.targetLocalities.some((l) => l.toLowerCase().includes(q)) ||
-          mate.bio.toLowerCase().includes(q);
-        if (!match) return false;
-      }
+      if (searchNeedle && !flatmateMatchesSearch(mate, searchNeedle)) return false;
 
       if (selectedFoodHabit !== 'all' && mate.foodHabit !== selectedFoodHabit) {
         return false;
@@ -255,19 +252,19 @@ export const DiscoverySection: React.FC = () => {
 
       return true;
     });
-  }, [flatmates, filters, selectedFoodHabit, flatmateRoomStatus]);
+  }, [flatmates, filters, selectedFoodHabit, flatmateRoomStatus, searchNeedle]);
 
   // Category counts (memoized in a single pass)
-  const { familyStayCount, entireFlatCount } = useMemo(() => {
+  const { familyStayCount, entireFlatCount, activeListingCount } = useMemo(() => {
     let family = 0;
     let entire = 0;
+    let active = 0;
     for (const p of properties) {
-      if (p.status === 'active') {
-        if (p.category === 'family_stays' || p.familyLivesOnProperty) family++;
-        if (p.roomType === 'entire_flat') entire++;
-      }
+      if (isOnListingsTab(p, 'family_stays')) family++;
+      if (isOnListingsTab(p, 'entire_flats')) entire++;
+      if (isOnListingsTab(p, 'places')) active++;
     }
-    return { familyStayCount: family, entireFlatCount: entire };
+    return { familyStayCount: family, entireFlatCount: entire, activeListingCount: active };
   }, [properties]);
 
   const compareCount = comparedPropertyIds?.length || 0;
@@ -317,7 +314,6 @@ export const DiscoverySection: React.FC = () => {
     }
   };
 
-  const isFlatsTab = activeTab === 'entire_flats' || activeTab === 'places';
   const showResults = !isLoadingData && !showLoadErrorState;
   // A count is shown only once its resource has loaded: a failed load never reads as "(0)".
   const tabs = [
@@ -347,11 +343,69 @@ export const DiscoverySection: React.FC = () => {
   };
   const hasLocality = Boolean(filters.locality) && filters.locality !== ALL_LOCALITIES;
   const fieldId = useId();
+  const searchText = filters.searchQuery.trim();
+  const isFamilyTab = activeTab === 'family_stays';
+  const listingNoun = isFamilyTab
+    ? 'family stays'
+    : activeTab === 'entire_flats'
+      ? 'flats'
+      : 'listings';
+  // The empty states blame the search only when the search by itself finds nothing on this
+  // tab. If something does match the text and another filter hides it, the filter wording is
+  // the true one.
+  const searchFindsNothing =
+    Boolean(searchNeedle) &&
+    (isFlatmatesTab
+      ? !flatmates.some((mate) => flatmateMatchesSearch(mate, searchNeedle))
+      : !properties.some(
+          (prop) => isOnListingsTab(prop, activeTab) && listingMatchesSearch(prop, searchNeedle),
+        ));
+  // The same test for the area: "nothing in this area yet" is said only when the area holds
+  // nothing on this tab, not when a budget or another filter is what hides its listings.
+  const localityFindsNothing =
+    hasLocality &&
+    (isFlatmatesTab
+      ? !flatmates.some((mate) =>
+          mate.targetLocalities.some((l) => matchesLocality(l, filters.locality)),
+        )
+      : !properties.some(
+          (prop) =>
+            isOnListingsTab(prop, activeTab) && matchesLocality(prop.locality, filters.locality),
+        ));
+  // What this tab holds before any filter. Zero means nothing is listed, which no filter
+  // wording should be blamed for.
+  const tabTotal = isFlatmatesTab
+    ? flatmates.length
+    : isFamilyTab
+      ? familyStayCount
+      : activeTab === 'entire_flats'
+        ? entireFlatCount
+        : activeListingCount;
+
+  // One quiet line under the toolbar, from the same arrays the grid renders. Empty while
+  // loading or after a failed load, so an unknown count never reads as a number.
+  const resultLine = (() => {
+    if (isLoadingData || activeTabLoadFailed) return '';
+    const shown = isFlatmatesTab ? filteredFlatmates.length : filteredProperties.length;
+    const total = tabTotal;
+    if (total === 0) return '';
+    const [one, many] = isFlatmatesTab
+      ? ['flatmate', 'flatmates']
+      : isFamilyTab
+        ? ['family stay', 'family stays']
+        : activeTab === 'entire_flats'
+          ? ['entire flat', 'entire flats']
+          : ['listing', 'listings'];
+    if (shown === total) return `${total} ${total === 1 ? one : many}`;
+    return `${shown} of ${total} ${total === 1 ? one : many} ${shown === 1 ? 'matches' : 'match'} your filters`;
+  })();
 
   return (
     <section
       id="discovery-section"
-      className="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-20"
+      // Jumped to from the bar, the hero and the story: the section meets the bar's bottom edge
+      // (h-16), so no strip of the section above shows under it.
+      className="max-w-7xl mx-auto px-5 sm:px-8 py-20 sm:py-28 lg:py-32 scroll-mt-16"
     >
       {/* Compact header: title, then tabs in one row, so listings start on the first screen */}
       <Stagger className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-8 mb-4 sm:mb-6">
@@ -359,26 +413,31 @@ export const DiscoverySection: React.FC = () => {
           <p className="eyebrow mb-2 sm:mb-3">
             {activeTab === 'flatmates' && 'Flatmates & shared rooms'}
             {activeTab === 'family_stays' && 'Family stays'}
-            {isFlatsTab && 'Entire flats'}
+            {activeTab === 'entire_flats' && 'Entire flats'}
+            {activeTab === 'places' && 'All listings'}
           </p>
           <h2 className="font-serif text-title font-semibold text-ink">
             {activeTab === 'flatmates' && 'Find compatible flatmates.'}
             {activeTab === 'family_stays' && 'Family stays with home meals.'}
-            {isFlatsTab && 'Independent flats & apartments.'}
+            {activeTab === 'entire_flats' && 'Independent flats & apartments.'}
+            {activeTab === 'places' && 'Every listing, in one place.'}
           </h2>
           <p className="hidden sm:block mt-2 text-base text-charcoal-500 max-w-xl">
             {activeTab === 'flatmates' &&
               'Connect directly with students and professionals seeking shared rooms or looking to team up.'}
             {activeTab === 'family_stays' &&
               'Private and shared rooms in resident family homes with verified hosts and home-cooked meal options. Only families living on premise are eligible.'}
-            {isFlatsTab &&
+            {activeTab === 'entire_flats' &&
               'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
+            {activeTab === 'places' &&
+              'Private rooms, shared rooms, family stays and entire flats together. Use Room Type to narrow them.'}
           </p>
         </StaggerItem>
         <StaggerItem className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-surface border border-charcoal-900/10 shadow-soft lg:shrink-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
-            const isSelected = tab.id === 'entire_flats' ? isFlatsTab : activeTab === tab.id;
+            // The all-listings view belongs to none of the three categories, so none is pressed.
+            const isSelected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -417,6 +476,7 @@ export const DiscoverySection: React.FC = () => {
       <PropertyFilters
         showPropertyFields={!isFlatmatesTab}
         showRoomType={activeTab === 'places'}
+        resultSummary={resultLine}
         searchPlaceholder={
           isFlatmatesTab ? 'Search name, work or area' : 'Search area, street or amenity'
         }
@@ -439,7 +499,7 @@ export const DiscoverySection: React.FC = () => {
               id={`${fieldId}-meals`}
               value={selectedMealFilter}
               onChange={(e) => setSelectedMealFilter(e.target.value as MealsOffered | 'all')}
-              className={FILTER_FIELD_CLASS}
+              className={filterFieldClass(selectedMealFilter !== 'all')}
             >
               <option value="all">All Family Stays</option>
               <option value="included">Meals Included in Rent</option>
@@ -457,7 +517,7 @@ export const DiscoverySection: React.FC = () => {
               id={`${fieldId}-food`}
               value={selectedFoodHabit}
               onChange={(e) => setSelectedFoodHabit(e.target.value as FoodHabit | 'all')}
-              className={FILTER_FIELD_CLASS}
+              className={filterFieldClass(selectedFoodHabit !== 'all')}
             >
               <option value="all">Any Food Habits</option>
               <option value="Vegetarian">Strict Vegetarian</option>
@@ -478,7 +538,7 @@ export const DiscoverySection: React.FC = () => {
               onChange={(e) =>
                 setFlatmateRoomStatus(e.target.value as 'all' | 'has_room' | 'needs_room')
               }
-              className={FILTER_FIELD_CLASS}
+              className={filterFieldClass(flatmateRoomStatus !== 'all')}
             >
               <option value="all">All Profiles</option>
               <option value="has_room">Has a Vacant Room to Share</option>
@@ -526,11 +586,14 @@ export const DiscoverySection: React.FC = () => {
             role="status"
             aria-live="polite"
             aria-busy="true"
-            aria-label={isFlatmatesTab ? 'Loading flatmate profiles' : 'Loading verified listings'}
+            aria-label={isFlatmatesTab ? 'Loading flatmate profiles' : 'Loading listings'}
           >
             {/* Same grid and card anatomy as the loaded tab, so nothing moves when data arrives */}
-            <div aria-hidden="true" className={isFlatmatesTab ? FLATMATE_GRID : PROPERTY_GRID}>
-              {[1, 2, 3].map((slot) =>
+            <div
+              aria-hidden="true"
+              className={`${isFlatmatesTab ? FLATMATE_GRID : PROPERTY_GRID} motion-safe:animate-pulse`}
+            >
+              {Array.from({ length: firstRow }, (_, slot) =>
                 isFlatmatesTab ? (
                   <FlatmateCardSkeleton key={slot} />
                 ) : (
@@ -539,9 +602,7 @@ export const DiscoverySection: React.FC = () => {
               )}
             </div>
             <p className="mt-4 text-center text-caption text-charcoal-500">
-              {isFlatmatesTab
-                ? 'Loading flatmate profiles...'
-                : 'Loading verified inventory across India...'}
+              {isFlatmatesTab ? 'Loading flatmate profiles...' : 'Loading listings...'}
             </p>
           </div>
         ) : showLoadErrorState ? (
@@ -553,7 +614,7 @@ export const DiscoverySection: React.FC = () => {
             <div className="w-14 h-14 rounded-2xl bg-danger/5 text-danger flex items-center justify-center mx-auto mb-4">
               <AlertCircle aria-hidden="true" className="w-7 h-7" />
             </div>
-            <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
+            <h3 className="font-serif text-2xl font-semibold text-ink mb-2 break-words">
               {isFlatmatesTab ? "We couldn't load flatmate profiles" : "We couldn't load listings"}
             </h3>
             <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
@@ -582,19 +643,23 @@ export const DiscoverySection: React.FC = () => {
               <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
                 <Users className="w-7 h-7" />
               </div>
-              <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
+              <h3 className="font-serif text-2xl font-semibold text-ink mb-2 break-words">
                 {flatmates.length === 0
                   ? 'No flatmate profiles found'
-                  : hasLocality
-                    ? `No flatmates in ${filters.locality} yet`
-                    : 'No matching flatmates found'}
+                  : searchFindsNothing
+                    ? `No flatmates match "${searchText}"`
+                    : localityFindsNothing
+                      ? `No flatmates in ${filters.locality} yet`
+                      : 'No matching flatmates found'}
               </h3>
               <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
                 {flatmates.length === 0
                   ? 'Create your profile to be discovered by compatible flatmates, or compare lifestyle habits with Aashvo Connect.'
-                  : hasLocality
-                    ? 'No flatmate profiles active in this exact area yet. Try expanding your search or launch Aashvo Connect.'
-                    : "We couldn't find flatmate profiles matching your active filters. Try expanding your food preferences or resetting filters."}
+                  : searchFindsNothing
+                    ? 'Try a different name, work or area, or reset your filters.'
+                    : localityFindsNothing
+                      ? 'No flatmate profiles active in this exact area yet. Try expanding your search or launch Aashvo Connect.'
+                      : "We couldn't find flatmate profiles matching your active filters. Try expanding your food preferences or resetting filters."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -635,15 +700,21 @@ export const DiscoverySection: React.FC = () => {
             <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
               <Home className="w-7 h-7" />
             </div>
-            <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
-              {properties.length === 0 || hasLocality
-                ? 'No listings in this area yet'
-                : 'No matching listings found'}
+            <h3 className="font-serif text-2xl font-semibold text-ink mb-2 break-words">
+              {tabTotal === 0
+                ? `No ${listingNoun} available yet`
+                : searchFindsNothing
+                  ? `No ${listingNoun} match "${searchText}"`
+                  : localityFindsNothing
+                    ? `No ${listingNoun} in this area yet`
+                    : `No matching ${listingNoun} found`}
             </h3>
             <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
-              {properties.length === 0 || hasLocality
+              {tabTotal === 0 || (localityFindsNothing && !searchFindsNothing)
                 ? 'Be the first to list your property with 100% zero brokerage and reach verified students and professionals.'
-                : `We couldn't find any active ${activeTab === 'family_stays' ? 'Family Stays' : 'flats'} matching your exact budget or meal options. Try adjusting your filters or list a new property.`}
+                : searchFindsNothing
+                  ? 'Try a different area, street or amenity, or reset your filters.'
+                  : `We couldn't find any active ${listingNoun} matching your budget and filters. Try adjusting your filters or list a new property.`}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
@@ -680,7 +751,9 @@ export const DiscoverySection: React.FC = () => {
                   ? filters.maxBudget
                   : undefined
               }
-              mealsOffered={selectedMealFilter}
+              // The meal filter is only offered on Family Stays, and the grid ignores it
+              // elsewhere, so a value left over from there must not steer answers either.
+              mealsOffered={isFamilyTab ? selectedMealFilter : 'all'}
               // Room Type is only offered (and resettable) on the places tab, so a value
               // left over from there must not steer answers on the other tabs.
               roomType={

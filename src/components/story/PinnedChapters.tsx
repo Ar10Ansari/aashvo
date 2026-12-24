@@ -12,6 +12,8 @@ export interface PinnedChaptersProps {
   onOpen: (chapter: Chapter) => void;
   /** Scrolls the page so chapter `index` is the one on screen. */
   onSeek: (index: number) => void;
+  /** The scene's eyebrow and title, held still above the changing chapter copy. */
+  header?: React.ReactNode;
 }
 
 interface LayerProps extends PinnedChaptersProps {
@@ -38,12 +40,9 @@ const CopyLayer: React.FC<LayerProps> = ({ progress, data, onOpen, onSeek, chapt
 };
 
 const DeckSlot: React.FC<LayerProps> = ({ progress, data, chapter, index }) => {
-  const { opacity, deckY, deckScale, fan } = useChapterMotion(progress, index);
+  const { opacity, deckY, fan } = useChapterMotion(progress, index);
   return (
-    <motion.div
-      className={`${CELL} self-center pointer-events-none`}
-      style={{ opacity, y: deckY, scale: deckScale }}
-    >
+    <motion.div className={`${CELL} self-center pointer-events-none`} style={{ opacity, y: deckY }}>
       <CardDeck chapter={chapter.id} data={data} fan={fan} />
     </motion.div>
   );
@@ -71,10 +70,10 @@ const RailTick: React.FC<LayerProps> = ({ progress, onSeek, chapter, index }) =>
 };
 
 /** The pinned layout: copy on the left, a deck of real cards on the right, a three-tick rail. */
-export const PinnedChapters: React.FC<PinnedChaptersProps> = (props) => {
+export const PinnedChapters: React.FC<PinnedChaptersProps> = ({ header, ...props }) => {
   const layers = CHAPTERS.map((chapter, index) => ({ ...props, chapter, index }));
   return (
-    <div className="mx-auto flex h-full w-full max-w-7xl items-center px-8 pb-10 pt-28 xl:px-12">
+    <div className="relative mx-auto flex h-full w-full max-w-7xl items-center px-8 pb-10 pt-24 xl:px-12">
       <div className="grid w-full grid-cols-12 items-center gap-x-8">
         <nav aria-label="Chapters" className="col-span-1">
           <ol className="flex flex-col items-center gap-1">
@@ -83,10 +82,13 @@ export const PinnedChapters: React.FC<PinnedChaptersProps> = (props) => {
             ))}
           </ol>
         </nav>
-        <div className="col-span-6 grid grid-cols-1 items-center">
-          {layers.map((layer) => (
-            <CopyLayer key={layer.chapter.id} {...layer} />
-          ))}
+        <div className="col-span-6 min-w-0">
+          {header && <div className="mb-8 xl:mb-10">{header}</div>}
+          <div className="grid grid-cols-1 items-center">
+            {layers.map((layer) => (
+              <CopyLayer key={layer.chapter.id} {...layer} />
+            ))}
+          </div>
         </div>
         <div className="col-span-5 grid grid-cols-1">
           {layers.map((layer) => (

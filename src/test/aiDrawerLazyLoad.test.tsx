@@ -56,6 +56,14 @@ describe('AI concierge drawer lazy loading', { timeout: 20_000 }, () => {
     expect(screen.queryByTestId('ai-drawer-stub')).toBeNull();
   });
 
+  it('moves the launcher with a transition that reduced-motion visitors do not get', async () => {
+    await renderAppAt('/');
+
+    const classes = screen.getByTestId('open-ai-concierge-btn').className.split(/\s+/);
+    expect(classes).toContain('!transition-[background-color,transform,bottom]');
+    expect(classes).toContain('motion-reduce:!transition-none');
+  });
+
   it('imports the drawer module once the launcher is clicked and opens it', async () => {
     await renderAppAt('/');
     expect(drawerLoads).toBe(0);

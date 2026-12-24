@@ -46,6 +46,8 @@
     --duration-control: 200ms;
     --duration-overlay: 400ms;
     --duration-reveal: 800ms;
+    /* A 16px cross, used as a mask so its colour comes from a token. */
+    --icon-clear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round'%3E%3Cpath d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E");
   }
 
   html {
@@ -115,6 +117,26 @@
   [data-dialog-panel] {
     overscroll-behavior: contain;
   }
+
+  /* The clear button of a search field. Chrome draws its own in the system accent blue, the
+     only blue on the page, so the same cross is drawn here in the page's grey. */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    margin-left: 0.5rem;
+    cursor: pointer;
+    background-color: theme('colors.charcoal.500');
+    -webkit-mask: var(--icon-clear) center / contain no-repeat;
+    mask: var(--icon-clear) center / contain no-repeat;
+  }
+  /* Forced colours repaint backgrounds in the field colour, which would hide the cross. */
+  @media (forced-colors: active) {
+    input[type='search']::-webkit-search-cancel-button {
+      background-color: FieldText;
+    }
+  }
 }
 
 /* Apple-grade tabular numerals for transparent rents, deposits, and budgets */
@@ -159,11 +181,47 @@
 }
 
 /* Tactile active press feel across interactive controls */
+/* This rule comes after the utilities, so its `transition` replaces any `transition-colors` on
+   the same element. It therefore lists the colour properties too: without them hover fills
+   and the navbar's light/dark switch would snap instead of fading. */
 .press-scale {
-  transition: transform 180ms var(--ease-out-snappy);
+  transition:
+    transform 180ms var(--ease-out-snappy),
+    color 200ms var(--ease-apple),
+    background-color 200ms var(--ease-apple),
+    border-color 200ms var(--ease-apple),
+    box-shadow 200ms var(--ease-apple),
+    opacity 200ms var(--ease-apple);
 }
 .press-scale:active {
   transform: scale(0.97);
+}
+
+/* The hero illustration's box. Its layers are 1440x270 drawings scaled to cover the box and
+   anchored to its bottom edge, so on a wide or short screen the house is drawn larger than
+   the box and its roof (y = 82 of 270) rises out of the top. */
+.hero-scene {
+  --scene-h: clamp(14rem, 31vh, 20rem);
+  /* How far the house layer rests above its drawn place: its parallax at the top of the page. */
+  --scene-lift: 0.8rem;
+  /* Clipped at the sides and the bottom only, so the glow can bloom up into the hero. The
+     open top follows the roof on very wide screens, where it rises more than 18rem. */
+  clip-path: inset(min(-18rem, var(--scene-h) - 14vw) 0 0 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No parallax, so no lift. */
+  .hero-scene {
+    --scene-lift: 0rem;
+  }
+}
+/* From lg the margin is worked out from that geometry, so the roof always sits 36px under the
+   row above it (2rem here; the row has 4px of its own) instead of running into it. */
+@media (min-width: 1024px) {
+  .hero-scene {
+    margin-top: calc(
+      2rem + var(--scene-lift) + max(13.056vw - var(--scene-h), -0.3037 * var(--scene-h))
+    );
+  }
 }
 
 /* Perspective canvas helpers for Hero 3D depth */
@@ -348,8 +406,10 @@
     backdrop-filter: saturate(160%) blur(20px);
     box-shadow: 0 1px 0 var(--hairline);
   }
+  /* 84%, close to the light bar's 86%: white cards and the canvas pass under this bar too, and
+     at this opacity its ivory text keeps at least 5.8:1 over the lightest of them. */
   .glass-dark {
-    background-color: theme('colors.forest.900 / 68%');
+    background-color: theme('colors.forest.900 / 84%');
     -webkit-backdrop-filter: saturate(160%) blur(20px);
     backdrop-filter: saturate(160%) blur(20px);
     box-shadow: 0 1px 0 theme('colors.ivory.50 / 10%');
@@ -419,12 +479,6 @@
 @layer utilities {
   .animate-marquee {
     animation: marquee var(--marquee-duration, 48s) linear infinite;
-  }
-  /* First-screen headline (spec v2: Visual rules). */
-  .text-hero {
-    font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4.25rem);
-    line-height: 1.06;
-    letter-spacing: -0.03em;
   }
   /* Subtle radial light for dark forest scenes: `bg-forest-800 bg-scene-light`. */
   .bg-scene-light {

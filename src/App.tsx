@@ -15,6 +15,9 @@ import { WaysToLive, LocalityMarquee } from './components/story';
 import { Footer } from './components/layout/Footer';
 import { Toast } from './components/ui/Toast';
 import { useDialog } from './hooks/useDialog';
+import { HistoryBridge } from './routing/HistoryBridge';
+import { RouteStatusDialog } from './routing/RouteStatusDialog';
+import { detailPreloaders } from './routing/useRouteLookup';
 
 // Route-level code splitting & dynamic imports for interactive modals
 const PropertyDetailModal = lazy(() =>
@@ -27,6 +30,10 @@ const FlatmateDetailModal = lazy(() =>
     default: m.FlatmateDetailModal,
   })),
 );
+// A page opened by its address fetches its dialog's code alongside its data.
+detailPreloaders.listing = PropertyDetailModal.preload;
+detailPreloaders.flatmate = FlatmateDetailModal.preload;
+
 const ListPropertyModal = lazy(() =>
   import('./components/listing/ListPropertyModal').then((m) => ({ default: m.ListPropertyModal })),
 );
@@ -271,9 +278,13 @@ const AiConcierge: React.FC = () => {
           setIsRequested(true);
           setIsOpen(true);
         }}
+        // The transition utilities are marked important: `.press-scale` is declared after the
+        // utilities and would otherwise replace this list, and the pill would jump, not slide,
+        // when the compare bar appears under it. Being important they also outrank the global
+        // reduced-motion rule, so that case is switched off here by name.
         data-testid="open-ai-concierge-btn"
         aria-label="Open AASHVO AI Concierge"
-        className={`fixed ${aboveCompareBar ? PILL_ABOVE_COMPARE_BAR : PILL_RESTING} right-4 sm:right-6 mr-[var(--scroll-lock-gap,0px)] z-30 inline-flex items-center justify-center gap-2 h-12 w-12 sm:w-auto sm:px-5 rounded-full bg-forest-800 hover:bg-forest-900 text-ivory-50 text-sm font-semibold shadow-card press-scale transition-[background-color,transform,bottom] duration-200 ease-apple`}
+        className={`fixed ${aboveCompareBar ? PILL_ABOVE_COMPARE_BAR : PILL_RESTING} right-4 sm:right-6 mr-[var(--scroll-lock-gap,0px)] z-30 inline-flex items-center justify-center gap-2 h-12 w-12 sm:w-auto sm:px-5 rounded-full bg-forest-800 hover:bg-forest-900 text-ivory-50 text-sm font-semibold shadow-card press-scale !transition-[background-color,transform,bottom] !duration-200 !ease-apple motion-reduce:!transition-none`}
       >
         <Sparkles className="w-4 h-4 text-sand-300" aria-hidden="true" />
         <span className="hidden sm:inline">AASHVO AI</span>
@@ -339,7 +350,20 @@ const MainLayout: React.FC = () => {
     reportingTarget,
     setReportingTarget,
     currentUser,
+    routeLookup,
+    closeRouteLookup,
+    retryRouteLookup,
+    showRoute,
+    setActiveTab,
   } = useApp();
+
+  // A missing page's way out: the results it would have been among.
+  const browseInstead = () => {
+    const kind = routeLookup?.route.kind;
+    closeRouteLookup();
+    setActiveTab(kind === 'flatmate' ? 'flatmates' : 'places');
+    document.getElementById('discovery-section')?.scrollIntoView();
+  };
 
   const comparedProperties = properties.filter((p) => (comparedPropertyIds || []).includes(p.id));
 
@@ -385,8 +409,20 @@ const MainLayout: React.FC = () => {
       <MobileBottomNav />
 
       {/* Interactive Modals (Code-Split, Lazy-Loaded, with Accessible Fallback & Error Recovery) */}
+      <HistoryBridge />
+
+      {routeLookup && !selectedProperty && !selectedFlatmate && (
+        <RouteStatusDialog
+          lookup={routeLookup}
+          onClose={closeRouteLookup}
+          onRetry={retryRouteLookup}
+          onBrowse={browseInstead}
+        />
+      )}
+
+      {/* Keyed by id: another listing is a new dialog, not the old one with new data. */}
       {selectedProperty && (
-        <ModalSlot onClose={() => setSelectedProperty(null)}>
+        <ModalSlot key={selectedProperty.id} onClose={() => setSelectedProperty(null)}>
           <PropertyDetailModal
             property={selectedProperty}
             onClose={() => setSelectedProperty(null)}
@@ -395,7 +431,7 @@ const MainLayout: React.FC = () => {
       )}
 
       {selectedFlatmate && (
-        <ModalSlot onClose={() => setSelectedFlatmate(null)}>
+        <ModalSlot key={selectedFlatmate.id} onClose={() => setSelectedFlatmate(null)}>
           <FlatmateDetailModal
             flatmate={selectedFlatmate}
             onClose={() => setSelectedFlatmate(null)}
@@ -494,7 +530,13 @@ const MainLayout: React.FC = () => {
 
       {isSavedOpen && (
         <ModalSlot onClose={() => setIsSavedOpen(false)}>
-          <SavedListingsModal isOpen={isSavedOpen} onClose={() => setIsSavedOpen(false)} />
+          {/* A saved item outside the loaded results is fetched by its id. */}
+          <SavedListingsModal
+            isOpen={isSavedOpen}
+            onClose={() => setIsSavedOpen(false)}
+            onSelectProperty={(id) => showRoute({ kind: 'listing', id })}
+            onSelectFlatmate={(id) => showRoute({ kind: 'flatmate', id })}
+          />
         </ModalSlot>
       )}
 

@@ -43,7 +43,7 @@ const CATEGORY_LINKS: { tab: DiscoveryTab; label: string }[] = [
 ];
 
 const FOOTER_HEADING = 'font-sans text-footnote font-semibold text-ivory-50 mb-1 md:mb-3';
-const FOOTER_LIST = 'grid grid-cols-2 gap-x-4 md:block md:space-y-1';
+const FOOTER_LIST = 'grid grid-cols-1 md:block md:space-y-1';
 const FOOTER_LINK =
   'min-h-[44px] inline-flex items-center text-left text-sm text-ivory-200 hover:text-sand-300 transition-colors duration-200 ease-apple';
 
@@ -71,6 +71,7 @@ export const Footer: React.FC = () => {
 
   return (
     <footer
+      data-nav-tone="dark"
       className={`on-dark relative overflow-hidden bg-forest-900 text-ivory-100 pt-16 sm:pt-24 ${pillClearance}`}
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
@@ -92,7 +93,7 @@ export const Footer: React.FC = () => {
               <TextReveal
                 as="h2"
                 text="Have a flat or room to share?"
-                className="font-serif text-display font-semibold text-ivory-50 mt-4 mb-5 text-balance"
+                className="font-serif text-title font-semibold text-ivory-50 mt-4 mb-5 text-balance"
               />
               <p className="text-ivory-200 text-lead max-w-2xl">
                 List directly with zero brokerage. Connect with students and working professionals
@@ -134,17 +135,20 @@ export const Footer: React.FC = () => {
               professionals. Connecting people with compatible flatmates, affordable rooms in family
               homes with meals, and shared living across Indian cities.
             </p>
-            <div className="pt-2 text-sm text-ivory-200 space-y-2">
+            <div className="pt-2 text-sm text-ivory-200 space-y-1">
               <p className="flex items-center space-x-2">
                 <MapPin className="w-4 h-4 text-sand-400 shrink-0" aria-hidden="true" />
                 <span>
                   Pan-India Shared Living • Connecting flatmates and homes across Indian cities
                 </span>
               </p>
-              <p className="flex items-center space-x-2">
+              <a
+                href="mailto:support@aashvo.com"
+                className="min-h-[44px] inline-flex items-center space-x-2 hover:text-sand-300 transition-colors duration-200 ease-apple"
+              >
                 <Mail className="w-4 h-4 text-sand-400 shrink-0" aria-hidden="true" />
                 <span>support@aashvo.com</span>
-              </p>
+              </a>
             </div>
           </StaggerItem>
 

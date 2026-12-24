@@ -97,7 +97,7 @@ describe('Production Release Readiness & Demo Removal Gate', () => {
       fireEvent.click(entireFlatsTab);
 
       await waitFor(() => {
-        expect(screen.getByText(/no listings in this area yet/i)).toBeDefined();
+        expect(screen.getByText(/no flats available yet/i)).toBeDefined();
         expect(
           screen.getByRole('button', { name: /list your property \(₹0 fee\)/i }),
         ).toBeDefined();

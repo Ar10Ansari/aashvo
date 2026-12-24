@@ -1,4 +1,11 @@
-import { createElement, lazy, type ComponentProps, type ComponentType, type FC } from 'react';
+import {
+  createElement,
+  lazy,
+  useRef,
+  type ComponentProps,
+  type ComponentType,
+  type FC,
+} from 'react';
 
 import { isChunkReloadPending } from './chunkReload';
 
@@ -47,7 +54,13 @@ export type LazyWithRetryComponent<T extends ComponentType<any>> = FC<ComponentP
 export function lazyWithRetry<T extends ComponentType<any>>(
   factory: Factory<T>,
 ): LazyWithRetryComponent<T> {
-  const load = createRetryingLoader(factory);
+  let loaded: T | null = null;
+  const load = createRetryingLoader(() =>
+    factory().then((module) => {
+      loaded = module.default;
+      return module;
+    }),
+  );
   let failedAt: number | null = null;
   const makeLazy = () =>
     lazy(() =>
@@ -59,6 +72,11 @@ export function lazyWithRetry<T extends ComponentType<any>>(
   let current = makeLazy();
 
   const Retrying = ((props: ComponentProps<T>) => {
+    // Once the chunk is here (an earlier render or `preload`), a new mount renders the
+    // component itself: no Suspense fallback flashes up for a tick. Decided once per
+    // mount, so a mounted component is never swapped for another type.
+    const direct = useRef(loaded).current;
+    if (direct) return createElement(direct as ComponentType<any>, props);
     // React re-renders a failed tree once by itself before giving up. Replacing
     // the lazy component straight away would turn that into an endless import
     // loop while the chunk is missing, so only a render after the cooldown

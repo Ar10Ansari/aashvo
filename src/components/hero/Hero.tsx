@@ -5,9 +5,24 @@ import { Search, MapPin, IndianRupee, Home, Users, ArrowRight, ShieldCheck } fro
 import { ArchitecturalLandscape } from './ArchitecturalLandscape';
 import { POPULAR_LOCALITIES } from '../../data/seedData';
 import { APPLE_EASE, Magnetic, TextReveal, useSectionProgress } from '../motion';
+import { isOnListingsTab } from '../../utils/listingTabs';
+import { formatINR } from '../../utils/formatters';
+import { BUDGET_NO_CAP } from '../property/PropertyFilters';
+
+/** The caps the hero offers. The discovery slider can set any step of 1,000 between them. */
+const HERO_BUDGETS = [15000, 25000, 35000];
 
 export const Hero: React.FC = () => {
-  const { filters, setFilters, activeTab, setActiveTab, properties, flatmates } = useApp();
+  const {
+    filters,
+    setFilters,
+    activeTab,
+    setActiveTab,
+    properties,
+    flatmates,
+    isLoadingData,
+    dataLoadFailures,
+  } = useApp();
   const shouldReduceMotion = useReducedMotion();
   // 0 at the top of the page, 1 once the hero has scrolled away: drives the illustration.
   const sectionRef = useRef<HTMLElement>(null);
@@ -25,14 +40,29 @@ export const Hero: React.FC = () => {
     handleSearchClick();
   };
 
+  // The number on the Search button is what the pressed pill's tab holds, by the same rule
+  // the discovery grid uses.
   const activeInventoryCount =
     activeTab === 'flatmates'
       ? flatmates.length
-      : properties.filter((p) => p.status === 'active').length;
+      : properties.filter((p) => isOnListingsTab(p, activeTab)).length;
+  // Shown only when the number is known: not while data loads, and not after that kind of
+  // result failed to load (the arrays can then hold stale or partial data). The discovery
+  // tabs withhold their counts by the same test.
+  const inventoryCountKnown =
+    !isLoadingData &&
+    !(activeTab === 'flatmates' ? dataLoadFailures.flatmates : dataLoadFailures.properties);
 
-  // The navbar's generic "places" view is shown under Entire Flats in the discovery
-  // section's own tab switcher, so the hero pill mirrors that.
-  const isEntireFlatsActive = activeTab === 'entire_flats' || activeTab === 'places';
+  // A cap set with the discovery slider that is none of the presets is listed as itself, so
+  // this control never names a cap other than the one applied.
+  const heroBudget = Math.min(filters.maxBudget, BUDGET_NO_CAP);
+  const budgetOptions =
+    heroBudget < BUDGET_NO_CAP && !HERO_BUDGETS.includes(heroBudget)
+      ? [...HERO_BUDGETS, heroBudget].sort((a, b) => a - b)
+      : HERO_BUDGETS;
+
+  // The all-listings view ('places') is not the Entire Flats category, so it presses no pill.
+  const isEntireFlatsActive = activeTab === 'entire_flats';
 
   const animProps = (delay: number) =>
     shouldReduceMotion
@@ -61,7 +91,7 @@ export const Hero: React.FC = () => {
     // -mt-16 slides the hero under the 64px navbar, which is transparent until the page scrolls.
     <section
       ref={sectionRef}
-      className="relative -mt-16 pt-[5.25rem] sm:pt-24 bg-canvas overflow-x-clip"
+      className="relative -mt-16 pt-[5.5rem] sm:pt-24 lg:short:pt-[5.5rem] bg-canvas overflow-x-clip"
     >
       {/* Daylight wash: a wide warm bloom from the top that the navbar floats over */}
       <div
@@ -70,10 +100,12 @@ export const Hero: React.FC = () => {
       />
 
       <div className="max-w-7xl mx-auto px-5 sm:px-8 text-center relative z-20">
-        {/* Eyebrow row: the tracked label with its sand dot, then the brokerage promise */}
+        {/* Eyebrow row: the tracked label with its sand dot, then the brokerage promise. The
+            promise sits here, not under the hubs, so the illustration keeps its place on the
+            first screen. */}
         <motion.div
           {...animProps(0)}
-          className="mb-4 sm:mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2"
+          className="mb-5 sm:mb-6 lg:short:mb-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2"
         >
           <p className="eyebrow text-forest-700">Made for moving, anywhere in India</p>
           <p className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-charcoal-900/10 bg-surface/80 px-3 py-1 text-caption font-semibold text-forest-800 shadow-2xs">
@@ -89,13 +121,13 @@ export const Hero: React.FC = () => {
           delay={0.04}
           text={['Affordable living', 'starts with the right people.']}
           lineClassNames={['', 'italic font-normal text-forest-700']}
-          className="font-serif font-semibold text-ink text-balance text-[clamp(2.25rem,1.2rem_+_3.6vw,4.25rem)] leading-[1.06] tracking-[-0.025em] mb-4 sm:mb-5"
+          className="font-serif font-semibold text-ink text-balance text-display mb-5 sm:mb-6 lg:short:mb-4"
         />
 
         {/* Supporting Copy & Tagline */}
         <motion.p
           {...animProps(0.14)}
-          className="text-lead text-charcoal-500 max-w-2xl mx-auto mb-6 sm:mb-7"
+          className="text-lead text-charcoal-500 max-w-2xl mx-auto mb-8 lg:short:mb-6"
         >
           Find your flatmate, your room, or a family stay.{' '}
           <span className="font-medium text-ink sm:whitespace-nowrap">
@@ -104,7 +136,7 @@ export const Hero: React.FC = () => {
         </motion.p>
 
         {/* Priority Primary Actions: Sleek Apple Segmented Mode Track */}
-        <motion.div {...animProps(0.18)} className="flex justify-center mb-3 sm:mb-4">
+        <motion.div {...animProps(0.18)} className="flex justify-center mb-4 sm:mb-5 lg:short:mb-4">
           {/* The pills are the hero's only category control (the search panel no longer repeats it) */}
           <div
             role="group"
@@ -195,17 +227,19 @@ export const Hero: React.FC = () => {
               </label>
               <select
                 id="hero-budget-select"
-                value={filters.maxBudget}
+                value={heroBudget}
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, maxBudget: Number(e.target.value) }))
                 }
                 className={`${selectClass} tabular-nums`}
               >
-                <option value="15000">₹15,000 / mo</option>
-                <option value="25000">₹25,000 / mo</option>
-                <option value="35000">₹35,000 / mo</option>
-                {/* 60000 is BUDGET_NO_CAP: the results filter treats it as uncapped */}
-                <option value="60000">No limit</option>
+                {budgetOptions.map((cap) => (
+                  <option key={cap} value={cap}>
+                    {formatINR(cap)} / mo
+                  </option>
+                ))}
+                {/* The results filter treats BUDGET_NO_CAP as uncapped */}
+                <option value={BUDGET_NO_CAP}>No limit</option>
               </select>
             </div>
 
@@ -218,17 +252,22 @@ export const Hero: React.FC = () => {
               >
                 <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="text-sm whitespace-nowrap">
-                  Search{activeInventoryCount > 0 ? ` (${activeInventoryCount})` : ''}
+                  Search
+                  {inventoryCountKnown && activeInventoryCount > 0
+                    ? ` (${activeInventoryCount})`
+                    : ''}
                 </span>
               </button>
             </Magnetic>
           </div>
         </motion.div>
 
-        {/* Quick Locality Hubs — >= 44px touch height, accessible contrast, clean fade mask on tiny phones */}
+        {/* Quick Locality Hubs — >= 44px touch height, accessible contrast, clean fade mask on tiny phones.
+            Phones scroll the row sideways; from sm it is centred and wraps, because a centred row
+            that overflows cannot be scrolled back to its start (640 to about 715px wide). */}
         <motion.div
           {...animProps(0.28)}
-          className="mt-3 sm:mt-5 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar mask-fade-x sm:[mask-image:none] py-1 pr-4 sm:pr-0 text-sm"
+          className="mt-5 sm:mt-6 lg:short:mt-4 flex items-center justify-start sm:justify-center sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible no-scrollbar mask-fade-x sm:[mask-image:none] py-1 pr-4 sm:pr-0 text-sm"
         >
           <span className="text-charcoal-500 shrink-0 mr-1">Popular hubs:</span>
           {[
@@ -252,7 +291,11 @@ export const Hero: React.FC = () => {
 
       {/* Layered illustration. Its top sits in the first screen, tucked up under the hubs,
           and its layers drift with the hero's scroll progress. */}
-      <ArchitecturalLandscape progress={heroProgress} className="-mt-3 sm:-mt-2 lg:-mt-8" />
+      {/* From lg the scene sets its own top margin (`.hero-scene`): the roofline sits 36px under
+          the hubs at any screen shape and never runs into them. With the `lg:short:` spacing
+          above, the whole house is on the first screen from about 730px of height (measured at
+          1536x742); shorter screens show its roof as a cue to scroll. */}
+      <ArchitecturalLandscape progress={heroProgress} className="mt-2" />
     </section>
   );
 };

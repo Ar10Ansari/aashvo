@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { savedService } from '../../services/savedService';
+import { useSavedItem } from '../../hooks/useSavedItem';
 
 interface FlatmateCardProps {
   flatmate: Flatmate;
@@ -54,16 +54,7 @@ const CHIP =
 
 export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }) => {
   const { currentUser, showToast } = useApp();
-  const [isSaved, setIsSaved] = useState(false);
-
-  useEffect(() => {
-    if (currentUser) {
-      savedService
-        .checkSaved('flatmate_profile', flatmate.id)
-        .then((res) => setIsSaved(res.isSaved))
-        .catch(() => {});
-    }
-  }, [currentUser, flatmate.id]);
+  const { saved, toggle: toggleSaved } = useSavedItem('flatmate_profile', flatmate.id);
 
   const handleToggleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -72,15 +63,8 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
       return;
     }
     try {
-      if (isSaved) {
-        await savedService.unsaveItem('flatmate_profile', flatmate.id);
-        setIsSaved(false);
-        if (showToast) showToast('Removed from saved.');
-      } else {
-        await savedService.saveItem('flatmate_profile', flatmate.id);
-        setIsSaved(true);
-        if (showToast) showToast('Saved flatmate to shortlist!');
-      }
+      const nowSaved = await toggleSaved();
+      if (showToast) showToast(nowSaved ? 'Saved flatmate to shortlist!' : 'Removed from saved.');
     } catch (err: unknown) {
       // The saved state stays as it was: a failed request must not look like a success.
       if (showToast) {
@@ -111,24 +95,13 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
   ].filter((chip) => Boolean(chip.label));
 
   return (
-    <article
-      onClick={() => onSelect(flatmate)}
-      className="editorial-card rounded-2xl overflow-hidden cursor-pointer flex flex-col h-full group"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        // Keys pressed on Save or Connect belong to that button, not to the card.
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(flatmate);
-        }
-      }}
-      aria-label={`View flatmate profile of ${flatmate.name}`}
-    >
+    // Not a tab stop and not clickable itself: the name button below is the one control that
+    // opens the profile, and its ::after overlay makes the whole card its hit area.
+    <article className="editorial-card relative rounded-2xl overflow-hidden cursor-pointer flex flex-col h-full group">
       {/* Header: avatar, then a name that owns its line, then Save */}
-      <div className="p-5 pb-4 bg-ivory-100/70 border-b border-charcoal-900/10">
+      <div className="p-5 bg-ivory-100/70 border-b border-charcoal-900/10">
         <div className="flex items-start gap-3">
-          <div className="relative shrink-0 motion-safe:transition-transform motion-safe:duration-500 ease-apple motion-safe:group-hover:scale-[1.04]">
+          <div className="relative shrink-0">
             {flatmate.avatar && !avatarFailed ? (
               <img
                 src={flatmate.avatar}
@@ -159,26 +132,33 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
             the min-height keeps every header band in a row the same height there. */}
           <div className="min-w-0 flex-1 lg:max-xl:min-h-[4.25rem]">
             <h3 className="font-serif text-lg font-semibold text-ink leading-snug break-words">
-              {flatmate.name}, {flatmate.age}
+              <button
+                type="button"
+                onClick={() => onSelect(flatmate)}
+                aria-label={`View flatmate profile of ${flatmate.name}, ${flatmate.age}`}
+                className="block w-full text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-forest-700"
+              >
+                {flatmate.name}, {flatmate.age}
+              </button>
             </h3>
             <p className="text-footnote text-charcoal-500 line-clamp-1">{flatmate.occupation}</p>
           </div>
           <button
             type="button"
             onClick={handleToggleSave}
-            className={`w-11 h-11 -mt-1.5 -mr-1.5 shrink-0 rounded-full flex items-center justify-center press-scale ${
-              isSaved ? 'bg-forest-800 text-ivory-50' : 'text-charcoal-800 hover:bg-ivory-200'
+            className={`relative z-10 w-11 h-11 -mt-1.5 -mr-1.5 shrink-0 rounded-full flex items-center justify-center press-scale ${
+              saved ? 'bg-forest-800 text-ivory-50' : 'text-charcoal-800 hover:bg-ivory-200'
             }`}
-            aria-label={isSaved ? 'Remove from saved' : 'Save flatmate'}
+            aria-label={saved ? 'Remove from saved' : 'Save flatmate'}
           >
             <Bookmark
               aria-hidden="true"
-              className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+              className={`w-4 h-4 ${saved ? 'fill-current' : ''}`}
               strokeWidth={1.8}
             />
           </button>
         </div>
-        <p className="mt-3 flex flex-wrap items-center gap-1.5 motion-safe:transition-transform motion-safe:duration-300 ease-apple motion-safe:group-hover:translate-x-1">
+        <p className="mt-3 flex flex-wrap items-center gap-1.5">
           <span
             className={`${PILL} ${
               flatmate.hasRoom
@@ -193,12 +173,16 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
             {flatmate.hasRoom ? 'Has Room' : 'Team Up'}
           </span>
           {matchScore !== null && (
+            // Raised above the name button's card-wide overlay so the tooltip can be hovered;
+            // the click handler keeps this spot opening the profile like the rest of the card.
             <span
-              className={`${PILL} border-forest-800 bg-forest-800 text-ivory-50 tabular-nums`}
+              className={`${PILL} relative z-10 cursor-pointer border-forest-800 bg-forest-800 text-ivory-50 tabular-nums`}
               title="Scored against your saved preferences"
+              onClick={() => onSelect(flatmate)}
             >
               <Sparkles aria-hidden="true" className="w-3 h-3" />
               {matchScore}% match
+              <span className="sr-only">, scored against your saved preferences</span>
             </span>
           )}
         </p>
@@ -244,12 +228,10 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
               e.stopPropagation();
               onSelect(flatmate);
             }}
-            className="min-h-[44px] px-4 bg-forest-800 hover:bg-forest-900 text-ivory-50 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5 shrink-0"
+            aria-label={`Connect with ${flatmate.name}`}
+            className="relative z-10 min-h-[44px] px-4 bg-forest-800 hover:bg-forest-900 text-ivory-50 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5 shrink-0"
           >
-            <MessageCircle
-              aria-hidden="true"
-              className="w-3.5 h-3.5 motion-safe:transition-transform motion-safe:duration-300 ease-apple motion-safe:group-hover:-rotate-12 motion-safe:group-hover:scale-110"
-            />
+            <MessageCircle aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Connect</span>
           </button>
         </div>

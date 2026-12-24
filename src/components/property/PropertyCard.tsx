@@ -9,7 +9,7 @@ import {
 import { toOptimizedImageUrl, toOptimizedSrcSet } from '../../utils/mediaUrl';
 import { Bookmark, Scale, Check, ImageOff, MapPin } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { savedService } from '../../services/savedService';
+import { useSavedItem } from '../../hooks/useSavedItem';
 
 interface PropertyCardProps {
   property: Property;
@@ -21,7 +21,8 @@ const BADGE =
 
 export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }) => {
   const { currentUser, showToast, comparedPropertyIds, toggleCompareProperty } = useApp();
-  const [isSaved, setIsSaved] = useState(false);
+  const savedItemType = property.category === 'family_stays' ? 'family_stay' : 'property';
+  const { saved, toggle: toggleSaved } = useSavedItem(savedItemType, property.id);
   const imageSrc = property.images[0];
   // A failed photo is swapped once for a local placeholder: reassigning `src` in the
   // error handler loses to `srcSet` and retries forever.
@@ -42,34 +43,17 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
           ? `Meals (+${formatINR(property.optionalMealCost || 3000)})`
           : 'Self-Catering';
 
-  useEffect(() => {
-    if (currentUser) {
-      const type = property.category === 'family_stays' ? 'family_stay' : 'property';
-      savedService
-        .checkSaved(type, property.id)
-        .then((res) => setIsSaved(res.isSaved))
-        .catch(() => {});
-    }
-  }, [currentUser, property.id, property.category]);
-
   const handleToggleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) {
       if (showToast) showToast('Please sign in to save listings.', 'info');
       return;
     }
-    const targetType = property.category === 'family_stays' ? 'family_stay' : 'property';
     try {
-      if (isSaved) {
-        await savedService.unsaveItem(targetType, property.id);
-        setIsSaved(false);
-        if (showToast) showToast('Removed from saved.');
-      } else {
-        await savedService.saveItem(targetType, property.id);
-        setIsSaved(true);
-        if (showToast) showToast('Saved to shortlist!');
-      }
+      const nowSaved = await toggleSaved();
+      if (showToast) showToast(nowSaved ? 'Saved to shortlist!' : 'Removed from saved.');
     } catch (err: unknown) {
+      // The saved state stays as it was: a failed request must not look like a success.
       if (showToast) {
         showToast(err instanceof Error ? err.message : 'Failed to update saved status.', 'error');
       }
@@ -100,7 +84,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
             alt={property.title}
             loading="lazy"
             decoding="async"
-            className="w-full h-full object-cover motion-safe:transition-transform motion-safe:duration-700 ease-apple motion-safe:group-hover:scale-[1.04]"
+            width={800}
+            height={600}
+            className="w-full h-full object-cover motion-safe:transition-transform motion-safe:duration-[400ms] ease-apple motion-safe:group-hover:scale-[1.04]"
             onError={() => setImgFailed(true)}
           />
         ) : (
@@ -123,13 +109,13 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
           type="button"
           onClick={handleToggleSave}
           className={`absolute top-3 right-3 z-10 w-11 h-11 flex items-center justify-center rounded-full shadow-soft press-scale ${
-            isSaved ? 'bg-forest-800 text-ivory-50' : 'bg-surface/95 text-ink hover:bg-surface'
+            saved ? 'bg-forest-800 text-ivory-50' : 'bg-surface/95 text-ink hover:bg-surface'
           }`}
-          aria-label={isSaved ? 'Remove from saved' : 'Save listing'}
+          aria-label={saved ? 'Remove from saved' : 'Save listing'}
         >
           <Bookmark
             aria-hidden="true"
-            className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`}
+            className={`w-4 h-4 ${saved ? 'fill-current' : ''}`}
             strokeWidth={1.8}
           />
         </button>
@@ -138,8 +124,27 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
       {/* Card Content */}
       <div className="p-5 flex-1 flex flex-col justify-between gap-5">
         <div>
-          {/* The one badge row, under the photo: freshness, provider, meals */}
-          <ul className="mb-3 flex flex-wrap gap-1 motion-safe:transition-transform motion-safe:duration-300 ease-apple motion-safe:group-hover:translate-x-1">
+          <h3 className="font-serif text-headline font-semibold text-ink">
+            {/* The card's one "open" control. Its ::after covers the whole card, so the focus
+                ring frames the card and a click anywhere outside Save and Compare lands here. */}
+            <button
+              type="button"
+              aria-label={`View details for ${property.title}`}
+              className="block w-full text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-forest-700"
+            >
+              <span className="line-clamp-2">{property.title}</span>
+            </button>
+          </h3>
+
+          <p className="mt-2 flex items-center gap-1.5 text-footnote text-charcoal-500">
+            <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {property.locality}, {property.city} · {formatRoomType(property.roomType)}
+            </span>
+          </p>
+
+          {/* The one badge row, after title and location: freshness, provider, meals */}
+          <ul className="mt-3 flex flex-wrap gap-1.5">
             <li
               className={`${BADGE} ${
                 freshness.isFresh
@@ -162,26 +167,8 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
               </li>
             )}
           </ul>
-          <p className="flex items-center gap-1.5 text-footnote text-charcoal-500">
-            <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              {property.locality}, {property.city} · {formatRoomType(property.roomType)}
-            </span>
-          </p>
 
-          <h3 className="mt-1 font-serif text-xl font-semibold text-ink line-clamp-1">
-            {/* The card's one "open" control. Its ::after covers the whole card, so the focus
-                ring frames the card and a click anywhere outside Save and Compare lands here. */}
-            <button
-              type="button"
-              aria-label={`View details for ${property.title}`}
-              className="block w-full truncate text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-forest-700"
-            >
-              {property.title}
-            </button>
-          </h3>
-
-          <p className="mt-1.5 text-sm text-charcoal-500 line-clamp-2 leading-relaxed">
+          <p className="mt-3 text-sm text-charcoal-500 line-clamp-2 leading-relaxed">
             {property.description}
           </p>
         </div>
@@ -196,17 +183,17 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
               <span className="text-footnote text-charcoal-500">/ month</span>
             </div>
 
-            {/* Clear Deposit & Maintenance */}
-            <div className="flex flex-wrap items-center gap-x-2 text-caption text-charcoal-500 mt-0.5 tabular-nums">
+            {/* Clear Deposit & Maintenance. Always two lines: side by side they wrapped on some
+                cards and not on others, which left the footers of one row at different heights. */}
+            <div className="flex flex-col text-caption text-charcoal-500 mt-0.5 tabular-nums">
               <span>
                 Deposit:{' '}
                 <strong className="text-charcoal-800 font-semibold">
                   {formatINR(property.deposit)}
                 </strong>
               </span>
-              <span aria-hidden="true">·</span>
               <span>
-                Maint:{' '}
+                Maintenance:{' '}
                 <strong className="text-charcoal-800 font-semibold">
                   {formatINR(property.maintenance)}
                 </strong>

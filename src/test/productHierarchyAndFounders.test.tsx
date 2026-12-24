@@ -23,7 +23,9 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       expect(screen.getByText('Abdul Rehman Ansari')).toBeDefined();
       expect(screen.getByText('Co-founder & CTO')).toBeDefined();
       expect(screen.getByText(/Technology, Product & Engineering/i)).toBeDefined();
-      expect(screen.getByText(/Leads Aashvo's technology, product direction, and engineering/i)).toBeDefined();
+      expect(
+        screen.getByText(/Leads Aashvo's technology, product direction, and engineering/i),
+      ).toBeDefined();
     });
 
     it('faithfully introduces Tushar Jaisawl with non-invented co-founder details', () => {
@@ -31,7 +33,11 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       expect(screen.getByText('Tushar Jaisawl')).toBeDefined();
       expect(screen.getByText('Co-founder & Head of Marketing')).toBeDefined();
       expect(screen.getByText(/Brand Strategy, Marketing & Growth/i)).toBeDefined();
-      expect(screen.getByText(/Leads Aashvo's brand positioning, marketing initiatives, and customer acquisition/i)).toBeDefined();
+      expect(
+        screen.getByText(
+          /Leads Aashvo's brand positioning, marketing initiatives, and customer acquisition/i,
+        ),
+      ).toBeDefined();
     });
 
     it('uses tasteful text-first monogram layout and no fake or stock imagery', () => {
@@ -119,7 +125,7 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       const validation = validateListingSubmission(invalidListing);
       expect(validation.isValid).toBe(false);
       expect(validation.errors).toContain(
-        'Family Stay hosts must declare that their family lives in the same home as the offered room.'
+        'Family Stay hosts must declare that their family lives in the same home as the offered room.',
       );
     });
 
@@ -133,7 +139,7 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       const validation = validateListingSubmission(invalidBrokerListing);
       expect(validation.isValid).toBe(false);
       expect(validation.errors).toContain(
-        'Family Stays can only be published by direct home owners (commercial managers and brokers are prohibited).'
+        'Family Stays can only be published by direct home owners (commercial managers and brokers are prohibited).',
       );
     });
 
@@ -154,9 +160,9 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
 
   describe('Part 3 & 5: Pan-India Discovery & Secondary Entire Flats', () => {
     it('preserves entire flats as a searchable secondary category without regression', () => {
-      const entireFlats = SEED_PROPERTIES.filter(p => p.roomType === 'entire_flat');
+      const entireFlats = SEED_PROPERTIES.filter((p) => p.roomType === 'entire_flat');
       expect(entireFlats.length).toBe(2);
-      expect(entireFlats.every(p => p.status === 'active')).toBe(true);
+      expect(entireFlats.every((p) => p.status === 'active')).toBe(true);
     });
 
     it('supports nationwide location properties beyond Delhi NCR', () => {
@@ -181,7 +187,7 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       render(
         <AppProvider>
           <Hero />
-        </AppProvider>
+        </AppProvider>,
       );
       expect(screen.getByText(/Made for moving, anywhere in India/i)).toBeDefined();
       expect(screen.queryByText(/Delhi NCR Pilot/i)).toBeNull();
@@ -191,10 +197,30 @@ describe('Aashvo Product Hierarchy & Founders Suite', () => {
       render(
         <AppProvider>
           <Footer />
-        </AppProvider>
+        </AppProvider>,
       );
       expect(screen.getByText(/Have a flat or room to share\?/i)).toBeDefined();
       expect(screen.queryByText(/Have a flat or room in Delhi NCR\?/i)).toBeNull();
+    });
+  });
+
+  describe('Footer: dark surface mark and contact email', () => {
+    const renderFooter = () =>
+      render(
+        <AppProvider>
+          <Footer />
+        </AppProvider>,
+      );
+
+    it('marks the footer landmark as a dark surface, which the navbar reads for its dark glass', () => {
+      renderFooter();
+      expect(screen.getByRole('contentinfo').getAttribute('data-nav-tone')).toBe('dark');
+    });
+
+    it('offers the contact email as a mailto link to the address it shows', () => {
+      renderFooter();
+      const email = screen.getByRole('link', { name: 'support@aashvo.com' });
+      expect(email.getAttribute('href')).toBe('mailto:support@aashvo.com');
     });
   });
 });

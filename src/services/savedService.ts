@@ -1,7 +1,33 @@
 import { apiClient } from './apiClient';
 import type { CreateSavedItemInput, SavedItemType, SavedItemView } from '@aashvo/contracts';
 
+/** One item's saved state changing, as told to every view that shows the item. */
+export interface SavedChange {
+  itemType: SavedItemType;
+  targetId: string;
+  isSaved: boolean;
+}
+type SavedChangeListener = (change: SavedChange) => void;
+
 class SavedService {
+  private listeners = new Set<SavedChangeListener>();
+
+  /**
+   * Calls `listener` after every successful save or removal made through this service, so a
+   * card, the detail view and the Saved list never disagree about the same item. Returns the
+   * function that stops the calls.
+   */
+  subscribe(listener: SavedChangeListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private notify(change: SavedChange): void {
+    this.listeners.forEach((listener) => listener(change));
+  }
+
   /**
    * Retrieves all shortlisted items for the authenticated user, optionally filtered by type.
    */
@@ -15,14 +41,20 @@ class SavedService {
    */
   async saveItem(itemType: SavedItemType, targetId: string, notes?: string): Promise<SavedItemView> {
     const payload: CreateSavedItemInput = { itemType, targetId, notes };
-    return apiClient.post<SavedItemView>('/saved', payload);
+    const saved = await apiClient.post<SavedItemView>('/saved', payload);
+    this.notify({ itemType, targetId, isSaved: true });
+    return saved;
   }
 
   /**
    * Removes an item from the user's shortlisted items.
    */
   async unsaveItem(itemType: SavedItemType, targetId: string): Promise<{ success: boolean }> {
-    return apiClient.delete<{ success: boolean }>(`/saved/${encodeURIComponent(itemType)}/${encodeURIComponent(targetId)}`);
+    const result = await apiClient.delete<{ success: boolean }>(
+      `/saved/${encodeURIComponent(itemType)}/${encodeURIComponent(targetId)}`,
+    );
+    this.notify({ itemType, targetId, isSaved: false });
+    return result;
   }
 
   /**

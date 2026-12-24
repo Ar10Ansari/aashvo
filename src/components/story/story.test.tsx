@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { Flatmate, Property } from '../../types';
 import { WaysToLive } from './WaysToLive';
 import { LocalityMarquee } from './LocalityMarquee';
+import { CHAPTERS } from './chapters';
 
 const setActiveTab = vi.fn();
 const app = {
@@ -59,17 +60,34 @@ beforeEach(() => {
   ];
 });
 
-/** jsdom reports every media query as unmatched (the phone layout); this widens the window. */
-function widen(minWidth: number) {
+/**
+ * jsdom reports every media query as unmatched (the phone layout); this sizes the window.
+ * Only min-width and min-height queries can match; a height of 0 is a window too short to pin.
+ */
+function widen(width: number, height = 0) {
   const original = window.matchMedia;
-  window.matchMedia = ((query: string) => {
-    const width = /min-width:\s*(\d+)px/.exec(query);
-    return { ...original(query), matches: width ? Number(width[1]) <= minWidth : false };
-  }) as typeof window.matchMedia;
+  const reaches = (query: string, side: 'width' | 'height', size: number) => {
+    const min = new RegExp(`min-${side}:\\s*(\\d+)px`).exec(query);
+    return min !== null && Number(min[1]) <= size;
+  };
+  window.matchMedia = ((query: string) => ({
+    ...original(query),
+    matches: reaches(query, 'width', width) || reaches(query, 'height', height),
+  })) as typeof window.matchMedia;
   return () => {
     window.matchMedia = original;
   };
 }
+
+const SCENE_TITLE = 'Three ways to feel at home.';
+
+const scene = () => screen.getByRole('region', { name: 'Ways to live' });
+
+/** Text of every heading at one level inside the scene, in document order. */
+const headingsAt = (level: number) =>
+  within(scene())
+    .getAllByRole('heading', { level })
+    .map((heading) => heading.textContent);
 
 describe('WaysToLive', () => {
   it('lists three tappable chapters with live counts on phones', () => {
@@ -90,6 +108,41 @@ describe('WaysToLive', () => {
     expect(setActiveTab).toHaveBeenCalledWith('family_stays');
     fireEvent.click(screen.getByTestId('ways-cta-entire_flats'));
     expect(setActiveTab).toHaveBeenLastCalledWith('entire_flats');
+  });
+
+  it('is marked as a dark surface, which the navbar reads to switch to its dark glass', () => {
+    render(<WaysToLive />);
+    expect(scene().getAttribute('data-nav-tone')).toBe('dark');
+  });
+});
+
+describe.each([
+  { layout: 'phone rows', width: 0, height: 0 },
+  { layout: 'cards from 640px wide', width: 640, height: 640 },
+  { layout: 'cards on a wide window too short to pin', width: 1024, height: 639 },
+])('WaysToLive stacked layout: $layout', ({ width, height }) => {
+  beforeEach(() => widen(width, height));
+
+  it('stays in normal flow under exactly one level-2 heading', () => {
+    render(<WaysToLive />);
+    expect(scene().getAttribute('data-pinned')).toBe('false');
+    expect(headingsAt(2)).toEqual([SCENE_TITLE]);
+  });
+});
+
+describe('WaysToLive from 1024px wide and 640px tall (pinned scene)', () => {
+  beforeEach(() => widen(1024, 640));
+
+  it('pins the scene under exactly one level-2 heading, with chapter titles at level 3', () => {
+    render(<WaysToLive />);
+    expect(scene().getAttribute('data-pinned')).toBe('true');
+    expect(headingsAt(2)).toEqual([SCENE_TITLE]);
+    expect(headingsAt(3)).toEqual(CHAPTERS.map((chapter) => chapter.title));
+  });
+
+  it('keeps the dark-surface mark the navbar reads while pinned', () => {
+    render(<WaysToLive />);
+    expect(scene().getAttribute('data-nav-tone')).toBe('dark');
   });
 });
 

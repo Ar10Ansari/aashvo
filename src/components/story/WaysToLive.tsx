@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { motion, useReducedMotion, useTransform, type MotionValue } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { PinnedScene, Reveal } from '../motion';
 import type { Chapter } from './chapters';
@@ -13,18 +13,18 @@ const SECTION_ID = 'ways-to-live';
 /** A width no window reaches: tells PinnedScene to stay in normal flow. */
 const NEVER_PIN = 100000;
 
-/** A soft light that drifts across the pinned frame as the scene scrolls (transform only). */
-const SceneGlow: React.FC<{ progress: MotionValue<number> }> = ({ progress }) => {
-  const x = useTransform(progress, [0, 1], ['-18%', '22%']);
-  const y = useTransform(progress, [0, 1], ['8%', '-10%']);
-  return (
-    <motion.div
-      aria-hidden="true"
-      className="pointer-events-none absolute -right-40 -top-40 h-[44rem] w-[44rem] rounded-full bg-sand-400/10 blur-3xl"
-      style={{ x, y }}
-    />
-  );
-};
+/** A soft, still light in the top right of the pinned frame: one painted gradient, no filter. */
+const SceneGlow: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="pointer-events-none absolute inset-0"
+    style={{
+      // sand-400 at low alpha, fading out well inside the frame.
+      background:
+        'radial-gradient(40rem 40rem at 88% 4%, rgb(217 185 140 / 0.12), transparent 70%)',
+    }}
+  />
+);
 
 /**
  * Ways to live: three chapters (flatmates, family stays, entire flats) over real listings.
@@ -64,7 +64,8 @@ export const WaysToLive: React.FC = () => {
     <PinnedScene
       id={SECTION_ID}
       aria-label="Ways to live"
-      heightVh={340}
+      data-nav-tone="dark"
+      heightVh={280}
       minWidth={tall ? PIN_MIN_WIDTH : NEVER_PIN}
       className="on-dark bg-forest-900 text-ivory-50"
       frameClassName={pinned ? 'overflow-hidden bg-scene-light' : 'bg-scene-light'}
@@ -72,13 +73,23 @@ export const WaysToLive: React.FC = () => {
       {(progress) =>
         pinned ? (
           <>
-            <SceneGlow progress={progress} />
-            <div className="pointer-events-none absolute inset-x-0 top-24 z-10">
-              <div className="mx-auto max-w-7xl px-8 xl:px-12">
-                <h2 className="eyebrow">Ways to live</h2>
-              </div>
-            </div>
-            <PinnedChapters progress={progress} data={data} onOpen={open} onSeek={seek} />
+            <SceneGlow />
+            <PinnedChapters
+              progress={progress}
+              data={data}
+              onOpen={open}
+              onSeek={seek}
+              header={
+                // A running head, not a second headline: the chapter title below is the large
+                // statement, so the scene's own title stays one quiet italic line.
+                <>
+                  <p className="eyebrow">Ways to live</p>
+                  <h2 className="mt-2 text-headline font-normal italic text-ivory-200">
+                    Three ways to feel at home.
+                  </h2>
+                </>
+              }
+            />
           </>
         ) : (
           <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-20 xl:px-12">

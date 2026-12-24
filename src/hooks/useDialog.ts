@@ -126,12 +126,49 @@ function pushDialog(entry: DialogEntry): void {
   // at the window itself, which a document listener would never see.
   if (stack.length === 0) window.addEventListener('keydown', handleKeyDown);
   stack.push(entry);
+  notifyStackListeners();
 }
 
 function removeDialog(entry: DialogEntry): void {
   const index = stack.indexOf(entry);
   if (index !== -1) stack.splice(index, 1);
   if (stack.length === 0) window.removeEventListener('keydown', handleKeyDown);
+  notifyStackListeners();
+}
+
+const stackListeners = new Set<() => void>();
+
+function notifyStackListeners(): void {
+  stackListeners.forEach((listener) => listener());
+}
+
+/** How many dialogs are open right now. */
+export function openDialogCount(): number {
+  return stack.length;
+}
+
+/**
+ * Tells `listener` whenever a dialog opens or closes. The count can dip and recover inside
+ * one render (a loading dialog replaced by the real one), so listeners should read it later,
+ * not during the call. Returns the function that stops the notifications.
+ */
+export function subscribeToDialogStack(listener: () => void): () => void {
+  stackListeners.add(listener);
+  return () => {
+    stackListeners.delete(listener);
+  };
+}
+
+/**
+ * Asks the top dialog to close, exactly as the Escape key does. Answers false when there
+ * is no dialog or the top one must be answered first; a dialog may also decline in its own
+ * `onClose` (unsaved changes), so callers should check the count afterwards.
+ */
+export function requestCloseTopDialog(): boolean {
+  const top = stack[stack.length - 1];
+  if (!top || !top.closeOnEscape()) return false;
+  top.close();
+  return true;
 }
 
 /** Length of the closing phase; handed to the "dialog motion" block in index.css as --dialog-exit. */
@@ -343,7 +380,13 @@ export function useDialog(
         panel.removeAttribute('data-dialog-panel');
         if (addedTabIndex) panel.removeAttribute('tabindex');
       }
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      } else if (stack.length === 0) {
+        // Nothing opened this dialog (a page that loaded straight into it) or its opener is
+        // gone: keyboard and screen-reader focus go to the page's content, not to <body>.
+        document.getElementById('main')?.focus({ preventScroll: true });
+      }
     };
   }, [open, ref]);
 }

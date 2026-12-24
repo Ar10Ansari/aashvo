@@ -77,6 +77,44 @@ function renderDiscovery() {
   );
 }
 
+/** The stub from src/test/setup.ts, which never matches. Put back after every test. */
+const setupMatchMedia = window.matchMedia;
+
+/**
+ * Answers width media queries as a viewport `width` pixels wide would. Every other query
+ * (reduced motion, for one) stays unmatched, as with the setup stub.
+ */
+const matchMediaAtWidth = (width: number) =>
+  ((query: string) => {
+    const min = /\(min-width:\s*([\d.]+)px\)/.exec(query);
+    const max = /\(max-width:\s*([\d.]+)px\)/.exec(query);
+    const matches =
+      Boolean(min || max) && (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+    return {
+      matches,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    };
+  }) as typeof window.matchMedia;
+
+/** Renders discovery while the marketplace load is still running; it never finishes. */
+function renderDiscoveryWhileLoading() {
+  vi.spyOn(apiClient, 'get').mockReturnValue(new Promise(() => {}));
+  return renderDiscovery();
+}
+
+const loadingRegion = (name: string) => screen.getByRole('status', { name });
+
+/** How many placeholder cards a loading region holds. They are hidden from screen readers. */
+const placeholderCount = (status: HTMLElement) =>
+  Array.from(status.children).find((el) => el.getAttribute('aria-hidden') === 'true')?.children
+    .length;
+
 describe('Discovery Section — marketplace load failure, loading and retry', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,6 +124,7 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
 
   afterEach(() => {
     vi.restoreAllMocks();
+    window.matchMedia = setupMatchMedia;
   });
 
   it('shows an error state instead of the empty state when the API is unreachable, and Retry reloads', async () => {
@@ -94,7 +133,9 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
 
     // Flatmates is the default tab: the failure must be reported, not shown as an empty marketplace.
     const errorState = await screen.findByRole('alert');
-    expect(within(errorState).getByRole('heading', { name: /couldn't load flatmate profiles/i })).toBeDefined();
+    expect(
+      within(errorState).getByRole('heading', { name: /couldn't load flatmate profiles/i }),
+    ).toBeDefined();
     expect(within(errorState).getByText(/isn't responding right now/i)).toBeDefined();
     expect(screen.queryByText(/no flatmate profiles found/i)).toBeNull();
 
@@ -104,10 +145,10 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
     expect(screen.getByRole('button', { name: /^entire flats$/i })).toBeDefined();
     expect(screen.queryByText(/\(0\)/)).toBeNull();
 
-    // The property tabs report the failure too, rather than "No listings in this area yet".
+    // The property tabs report the failure too, rather than an empty state such as "No flats available yet".
     fireEvent.click(screen.getByRole('button', { name: /^entire flats$/i }));
     expect(screen.getByRole('heading', { name: /couldn't load listings/i })).toBeDefined();
-    expect(screen.queryByText(/no listings in this area yet/i)).toBeNull();
+    expect(screen.queryByText(/no (listings|flats) (in this area|available) yet/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^flatmates$/i }));
 
     expect(api.countFor('/flatmates')).toBe(1);
@@ -135,7 +176,9 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
 
     await waitFor(() => {
       expect(api.countFor('/flatmates')).toBe(2);
-      expect(screen.getByRole('heading', { name: /couldn't load flatmate profiles/i })).toBeDefined();
+      expect(
+        screen.getByRole('heading', { name: /couldn't load flatmate profiles/i }),
+      ).toBeDefined();
     });
     expect(screen.queryByText(/no flatmate profiles found/i)).toBeNull();
   });
@@ -159,7 +202,9 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
     // results region (which stays mounted through loading, error and results).
     expect(retry.isConnected).toBe(false);
     expect(document.activeElement).toBe(results);
-    expect(within(results).getByRole('status', { name: /loading flatmate profiles/i })).toBeDefined();
+    expect(
+      within(results).getByRole('status', { name: /loading flatmate profiles/i }),
+    ).toBeDefined();
 
     expect(await screen.findByText(/meera nair/i)).toBeDefined();
     expect(document.activeElement).toBe(results);
@@ -200,13 +245,40 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('labels the loading state "Loading listings" on a listings tab, with one row of three placeholders', () => {
+    renderDiscoveryWhileLoading();
+    fireEvent.click(screen.getByRole('button', { name: /^entire flats$/i }));
+
+    expect(placeholderCount(loadingRegion('Loading listings'))).toBe(3);
+  });
+
+  it('holds four placeholders, two full rows, while the listings grid is two columns wide', () => {
+    window.matchMedia = matchMediaAtWidth(800);
+    renderDiscoveryWhileLoading();
+    fireEvent.click(screen.getByRole('button', { name: /^entire flats$/i }));
+
+    expect(placeholderCount(loadingRegion('Loading listings'))).toBe(4);
+  });
+
+  it('sizes the placeholders to the open tab: at 700px profiles are two columns wide, listings still one', () => {
+    window.matchMedia = matchMediaAtWidth(700);
+    renderDiscoveryWhileLoading();
+    expect(placeholderCount(loadingRegion('Loading flatmate profiles'))).toBe(4);
+
+    fireEvent.click(screen.getByRole('button', { name: /^family stays$/i }));
+
+    expect(placeholderCount(loadingRegion('Loading listings'))).toBe(3);
+  });
+
   it('keeps listings usable when only the flatmate load fails (partial success)', async () => {
     mockMarketplaceApi({ properties: 'ok', flatmates: 'fail' });
     renderDiscovery();
 
     // Flatmates tab: its own load failed, so it shows the error state with Retry.
     const errorState = await screen.findByRole('alert');
-    expect(within(errorState).getByRole('heading', { name: /couldn't load flatmate profiles/i })).toBeDefined();
+    expect(
+      within(errorState).getByRole('heading', { name: /couldn't load flatmate profiles/i }),
+    ).toBeDefined();
     expect(within(errorState).getByText(/didn't return flatmate profiles/i)).toBeDefined();
     expect(within(errorState).getByRole('button', { name: /retry/i })).toBeDefined();
 
@@ -225,11 +297,13 @@ describe('Discovery Section — marketplace load failure, loading and retry', ()
 
     expect(await screen.findByText(/meera nair/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /^flatmates \(1\)$/i })).toBeDefined();
-    expect(within(screen.getByRole('alert')).getByText(/didn't return property listings/i)).toBeDefined();
+    expect(
+      within(screen.getByRole('alert')).getByText(/didn't return property listings/i),
+    ).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /^entire flats$/i }));
     expect(screen.getByRole('heading', { name: /couldn't load listings/i })).toBeDefined();
-    expect(screen.queryByText(/no listings in this area yet/i)).toBeNull();
+    expect(screen.queryByText(/no (listings|flats) (in this area|available) yet/i)).toBeNull();
   });
 
   it('still shows the genuine empty state, with no error, when the API answers with zero results', async () => {

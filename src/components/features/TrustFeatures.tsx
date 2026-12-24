@@ -38,7 +38,7 @@ export const TrustFeatures: React.FC = () => {
   ];
 
   return (
-    <section className="py-20 sm:py-28 bg-canvas border-t border-charcoal-900/10">
+    <section className="py-20 sm:py-28 lg:py-32 bg-canvas border-t border-charcoal-900/10">
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
         <div className="grid lg:grid-cols-12 gap-x-10 gap-y-5 items-end mb-10 sm:mb-14">
           <div className="lg:col-span-7">
@@ -132,7 +132,7 @@ export const TrustFeatures: React.FC = () => {
                 as="h3"
                 by="word"
                 text="Auditable Tenancy Agreements & Move-in Condition Logs"
-                className="font-serif text-title font-semibold text-ivory-50 mb-4"
+                className="font-serif text-title-sm font-semibold text-ivory-50 mb-4 text-balance"
               />
               <p className="text-base sm:text-lg text-ivory-200 leading-relaxed max-w-xl">
                 Protect your deposit and stay. Access mutual digital leases, rent payment ledgers,

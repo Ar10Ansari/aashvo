@@ -20,7 +20,7 @@ import {
   Train,
   Calculator,
 } from 'lucide-react';
-import { savedService } from '../../services/savedService';
+import { useSavedItem } from '../../hooks/useSavedItem';
 import { getLandmarks } from '../../services/marketplaceService';
 import { ScheduleVisitModal } from '../visit/ScheduleVisitModal';
 import { PropertyVerificationModal } from './PropertyVerificationModal';
@@ -36,7 +36,10 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
 
   // Feature Expansion Modals & Saved State
-  const [isSaved, setIsSaved] = useState(false);
+  const { saved: isSaved, toggle: toggleSaved } = useSavedItem(
+    property.category === 'family_stays' ? 'family_stay' : 'property',
+    property.id,
+  );
   const [isScheduleVisitOpen, setIsScheduleVisitOpen] = useState(false);
   const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [landmarks, setLandmarks] = useState<any[]>([]);
@@ -60,16 +63,6 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
   useDialog(panelRef, { onClose });
 
   useEffect(() => {
-    if (currentUser) {
-      const type = property.category === 'family_stays' ? 'family_stay' : 'property';
-      savedService
-        .checkSaved(type, property.id)
-        .then((res) => setIsSaved(res.isSaved))
-        .catch(() => {});
-    }
-  }, [currentUser, property.id, property.category]);
-
-  useEffect(() => {
     // Fetch nearby verified landmarks for this city/coords
     getLandmarks(property.city, property.coordinates?.lat, property.coordinates?.lng, 12)
       .then((items) => setLandmarks(items))
@@ -81,19 +74,14 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
       if (showToast) showToast('Please sign in to save listings.');
       return;
     }
-    const targetType = property.category === 'family_stays' ? 'family_stay' : 'property';
     try {
-      if (isSaved) {
-        await savedService.unsaveItem(targetType, property.id);
-        setIsSaved(false);
-        if (showToast) showToast('Removed from saved.');
-      } else {
-        await savedService.saveItem(targetType, property.id);
-        setIsSaved(true);
-        if (showToast) showToast('Saved to shortlist!');
+      const nowSaved = await toggleSaved();
+      if (showToast) showToast(nowSaved ? 'Saved to shortlist!' : 'Removed from saved.');
+    } catch (err: unknown) {
+      // The saved state stays as it was: a failed request must not look like a success.
+      if (showToast) {
+        showToast(err instanceof Error ? err.message : 'Failed to update saved status.', 'error');
       }
-    } catch {
-      setIsSaved(!isSaved);
     }
   };
 

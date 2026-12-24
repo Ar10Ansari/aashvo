@@ -94,8 +94,8 @@ test.describe('AASHVO Phase 2: Real Browser-Driven E2E Journeys', () => {
     await expect(authModal).not.toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Real E2E Owner').first()).toBeVisible();
 
-    // 2. Open Property Listing Wizard via "Get started"
-    const getStartedBtn = page.locator('button:has-text("Get started")').first();
+    // 2. Open Property Listing Wizard via "List your place"
+    const getStartedBtn = page.locator('button:has-text("List your place")').first();
     await getStartedBtn.click();
 
     const listingModal = page.locator('[role="dialog"]');
@@ -167,8 +167,9 @@ test.describe('AASHVO Phase 2: Real Browser-Driven E2E Journeys', () => {
     // 11. Reload page to confirm persistence and active rendering in public discovery
     await page.reload();
     await page.waitForLoadState('domcontentloaded');
-    // Switch to Places/Properties view
+    // Switch to the all-listings view (Explore menu > All listings)
     await page.locator('button:has-text("Explore")').first().click();
+    await page.getByRole('menuitem', { name: 'All listings' }).click();
     const createdListingCard = page.locator(`text=${listingTitle}`).first();
     await expect(createdListingCard).toBeVisible({ timeout: 10000 });
 
@@ -206,8 +207,9 @@ test.describe('AASHVO Phase 2: Real Browser-Driven E2E Journeys', () => {
     await expect(authModal).not.toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=Real E2E Seeker').first()).toBeVisible();
 
-    // 2. Click Explore to switch to properties, then select the active property card created in Journey A
+    // 2. Open Explore > All listings, then select the active property card created in Journey A
     await page.locator('button:has-text("Explore")').first().click();
+    await page.getByRole('menuitem', { name: 'All listings' }).click();
     const propertyCard = page.locator(`text=${listingTitle}`).first();
     await propertyCard.scrollIntoViewIfNeeded();
     await propertyCard.click();

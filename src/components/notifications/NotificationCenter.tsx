@@ -16,7 +16,12 @@ import { notificationService } from '../../services/notificationService';
 import type { NotificationCategory, NotificationItem } from '@aashvo/contracts';
 import { useApp } from '../../context/AppContext';
 
-export const NotificationCenter: React.FC = () => {
+interface NotificationCenterProps {
+  /** True while the navbar sits over a dark section: the bell turns ivory so it stays visible. */
+  onDark?: boolean;
+}
+
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({ onDark = false }) => {
   const { currentUser, openConnectModal, setIsRentalTrustOpen } = useApp();
   const [isOpen, setIsOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -170,13 +175,17 @@ export const NotificationCenter: React.FC = () => {
         type="button"
         ref={bellRef}
         onClick={() => setIsOpen(!isOpen)}
-        className="relative min-w-[44px] min-h-[44px] p-2.5 flex items-center justify-center rounded-full text-charcoal-700 hover:text-forest-900 hover:bg-ivory-300/70 press-scale transition-colors duration-200"
+        className={`relative min-w-[44px] min-h-[44px] p-2.5 flex items-center justify-center rounded-full press-scale transition-colors duration-200 ${
+          onDark ? 'hover:bg-ivory-50/10' : 'hover:bg-ivory-300/70'
+        }`}
         title="Notifications"
         aria-label="Open notifications"
         aria-haspopup="dialog"
         aria-expanded={isOpen}
       >
-        <Bell className="w-5 h-5 text-forest-800" />
+        <Bell
+          className={`w-5 h-5 transition-colors duration-200 ease-apple ${onDark ? 'text-ivory-50' : 'text-forest-800'}`}
+        />
         {unreadCount > 0 && (
           <span className="absolute top-1 right-1 flex items-center justify-center min-w-[20px] h-5 px-1 text-caption font-bold text-white bg-danger rounded-full border-2 border-canvas shadow-sm">
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -189,7 +198,11 @@ export const NotificationCenter: React.FC = () => {
         <div
           role="dialog"
           aria-labelledby={titleId}
-          className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-1.5rem)] sm:w-96 bg-white rounded-2xl shadow-xl border border-charcoal-900/10 z-50 overflow-hidden"
+          // On phones the bell is not the last control in the bar, so a panel anchored to it ran
+          // off the left edge. Below sm it is pinned under the 4rem bar, 12px from both edges;
+          // from sm it hangs from the bell as before. It is never taller than the screen below
+          // the bar: on a short screen the list shrinks and scrolls inside it.
+          className="on-light fixed inset-x-3 top-16 mt-2 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-3 sm:w-96 max-h-under-bar flex flex-col bg-white rounded-2xl shadow-xl border border-charcoal-900/10 z-50 overflow-hidden"
         >
           {/* Header */}
           <div className="pl-4 pr-2 py-2 bg-canvas/80 border-b border-charcoal-900/10 flex items-center justify-between">
@@ -225,8 +238,10 @@ export const NotificationCenter: React.FC = () => {
             </div>
           </div>
 
-          {/* Category Filter Chips */}
-          <div className="flex items-center space-x-1.5 px-3 py-2 bg-charcoal-50/50 border-b border-charcoal-100 overflow-x-auto text-xs">
+          {/* Category Filter Chips. shrink-0: this row scrolls sideways, so as a flex child of
+              the height-capped panel it has no minimum height and would be squeezed before
+              the list is. */}
+          <div className="flex shrink-0 items-center space-x-1.5 px-3 py-2 bg-charcoal-50/50 border-b border-charcoal-100 overflow-x-auto text-xs">
             {categories.map((cat) => (
               <button
                 key={cat.id}
@@ -245,7 +260,7 @@ export const NotificationCenter: React.FC = () => {
           </div>
 
           {/* Notification List */}
-          <div className="max-h-96 overflow-y-auto divide-y divide-charcoal-100">
+          <div className="max-h-96 min-h-0 overflow-y-auto divide-y divide-charcoal-100">
             {loading ? (
               <div className="py-12 text-center text-xs text-charcoal-400">
                 Loading notifications...

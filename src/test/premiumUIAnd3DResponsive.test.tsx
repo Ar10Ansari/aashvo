@@ -18,9 +18,7 @@ describe('Apple-Level Premium UI & Complete Workflows', () => {
     );
 
     expect(screen.getByTestId('hero-art')).toBeDefined();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
-      /Affordable living/i,
-    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/Affordable living/i);
     expect(screen.getByLabelText(/Locality \/ City/i)).toBeDefined();
     expect(screen.getByLabelText(/Max Budget/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /Search/i })).toBeDefined();
@@ -43,9 +41,7 @@ describe('Apple-Level Premium UI & Complete Workflows', () => {
     );
 
     expect(screen.getByRole('dialog')).toBeDefined();
-    expect(
-      screen.getByText(/Side-by-Side Cost & Trust Comparison/i),
-    ).toBeDefined();
+    expect(screen.getByText(/Side-by-Side Cost & Trust Comparison/i)).toBeDefined();
     expect(screen.getByText(sample[0].title)).toBeDefined();
     expect(screen.getByText(sample[1].title)).toBeDefined();
 
@@ -61,19 +57,13 @@ describe('Apple-Level Premium UI & Complete Workflows', () => {
     const onClose = vi.fn();
     render(<LegalInfoModal isOpen={true} onClose={onClose} initialTab="privacy" />);
 
-    expect(
-      screen.getByText(/Strict Address & Contact Privacy Architecture/i),
-    ).toBeDefined();
+    expect(screen.getByText(/Strict Address & Contact Privacy Architecture/i)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /Terms of Service/i }));
-    expect(
-      screen.getByText(/Marketplace Participation & Transparency Terms/i),
-    ).toBeDefined();
+    expect(screen.getByText(/Marketplace Participation & Transparency Terms/i)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /Zero-Advance Safety/i }));
-    expect(
-      screen.getByText(/Zero Advance Token Payment Rule/i),
-    ).toBeDefined();
+    expect(screen.getByText(/Zero Advance Token Payment Rule/i)).toBeDefined();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -116,7 +106,7 @@ describe('Apple-Level Premium UI & Complete Workflows', () => {
     );
   };
 
-  it('logged-out header offers one Sign in link and a Get started CTA that opens the listing wizard', () => {
+  it('logged-out header offers one Sign in link and a List your place CTA that opens the listing wizard', () => {
     render(
       <AppProvider>
         <Navbar />
@@ -130,8 +120,8 @@ describe('Apple-Level Premium UI & Complete Workflows', () => {
     expect(screen.queryByRole('button', { name: /^Register$/i })).toBeNull();
     expect(probe.textContent).toBe('closed');
 
-    // Get started is the listing CTA: it opens the wizard without forcing sign-up first.
-    fireEvent.click(screen.getByRole('button', { name: /^Get started$/ }));
+    // List your place is the listing CTA: it opens the wizard without forcing sign-up first.
+    fireEvent.click(screen.getByRole('button', { name: /^List your place$/ }));
     expect(screen.getByTestId('listing-probe').textContent).toBe('open');
     expect(probe.textContent).toBe('closed');
 

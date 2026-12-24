@@ -13,8 +13,8 @@ export interface ParallaxProps {
   progress?: MotionValue<number>;
 }
 
-/** translateY tied to scroll progress through a motion value. Static under reduced motion. */
-export const Parallax: React.FC<ParallaxProps> = ({
+/** The moving layer: mounted only when motion is allowed, so it alone subscribes to scroll. */
+const MovingLayer: React.FC<ParallaxProps> = ({
   children,
   className,
   speed = 0.2,
@@ -22,13 +22,22 @@ export const Parallax: React.FC<ParallaxProps> = ({
   progress,
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
   const own = useSectionProgress(ref);
   const travel = speed * range;
   const y = useTransform(progress ?? own, [0, 1], [travel, -travel]);
   return (
-    <motion.div ref={ref} className={className} style={reduce ? undefined : { y }}>
+    <motion.div ref={ref} className={className} style={{ y }}>
       {children}
     </motion.div>
   );
+};
+
+/**
+ * translateY tied to scroll progress through a motion value. Under reduced motion it is a
+ * plain div with no scroll subscription.
+ */
+export const Parallax: React.FC<ParallaxProps> = (props) => {
+  const reduce = useReducedMotion();
+  if (reduce) return <div className={props.className}>{props.children}</div>;
+  return <MovingLayer {...props} />;
 };

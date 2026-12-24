@@ -67,6 +67,10 @@ import {
   signOutWithBackend,
 } from '../services/authService';
 import { apiClient } from '../services/apiClient';
+import { bootDiscovery } from '../routing/entryState';
+import { replaceAddress } from '../routing/historySync';
+import { useRouteLookup, type RouteLookup } from '../routing/useRouteLookup';
+import type { AppRoute } from '../utils/appRoutes';
 import { marketplaceProfileService } from '../services/marketplaceProfileService';
 import type {
   MarketplaceProfileType,
@@ -88,6 +92,13 @@ interface AppContextType {
   setSelectedProperty: (prop: Property | null) => void;
   selectedFlatmate: Flatmate | null;
   setSelectedFlatmate: (flatmate: Flatmate | null) => void;
+  /** A listing or profile asked for by its address that is loading or could not be shown. */
+  routeLookup: RouteLookup | null;
+  /** Shows the page an address names: home, a listing or a flatmate profile. */
+  showRoute: (route: AppRoute) => void;
+  closeRouteLookup: () => void;
+  retryRouteLookup: () => void;
+  isDeadRoutePath: (path: string) => boolean;
   isListPropertyOpen: boolean;
   setIsListPropertyOpen: (open: boolean) => void;
   isAdminOpen: boolean;
@@ -264,8 +275,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dataLoadError, setDataLoadError] = useState<string | null>(null);
   const [dataLoadFailures, setDataLoadFailures] =
     useState<MarketplaceLoadFailures>(NO_LOAD_FAILURES);
-  const [filters, setFilters] = useState<PropertyFilterState>(defaultFilters);
-  const [activeTab, setActiveTab] = useState<DiscoveryTab>('flatmates');
+  // A shared or reloaded address says which view to start with.
+  const [filters, setFilters] = useState<PropertyFilterState>(() => ({
+    ...defaultFilters,
+    ...bootDiscovery().filters,
+  }));
+  const [activeTab, setActiveTab] = useState<DiscoveryTab>(() => bootDiscovery().tab);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [selectedFlatmate, setSelectedFlatmate] = useState<Flatmate | null>(null);
   const [isListPropertyOpen, setIsListPropertyOpen] = useState<boolean>(false);
@@ -1356,7 +1371,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       parseOAuthErrorFromUrl(window.location.hash);
     if (oauthError.hasError) {
       showToast(oauthError.errorDescription || 'Authentication was cancelled or failed.', 'error');
-      window.history.replaceState({}, document.title, window.location.pathname);
+      replaceAddress(window.location.pathname);
     }
 
     if (window.location.hash.includes('type=recovery')) {
@@ -1624,6 +1639,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const routeLookupApi = useRouteLookup({
+    properties,
+    flatmates,
+    isLoadingData,
+    userId: currentUser?.id ?? null,
+    selectedProperty,
+    selectedFlatmate,
+    setSelectedProperty,
+    setSelectedFlatmate,
+  });
+
   return (
     <AppContext.Provider
       value={{
@@ -1638,6 +1664,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedProperty,
         selectedFlatmate,
         setSelectedFlatmate,
+        ...routeLookupApi,
         isListPropertyOpen,
         setIsListPropertyOpen,
         isAdminOpen,

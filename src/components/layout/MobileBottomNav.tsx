@@ -55,7 +55,7 @@ export const MobileBottomNav: React.FC = () => {
           className={ITEM}
           aria-label="Open Aashvo Connect"
         >
-          <Sparkles className="w-5 h-5 text-forest-700" strokeWidth={1.75} aria-hidden="true" />
+          <Sparkles className="w-5 h-5" strokeWidth={1.75} aria-hidden="true" />
           <span className="text-caption font-medium">Connect</span>
         </button>
 

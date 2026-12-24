@@ -26,6 +26,7 @@ import { isTrustedAdminSession } from '../../services/authorizationService';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { APPLE_EASE, ScrollProgress } from '../motion';
 import { useDialog } from '../../hooks/useDialog';
+import { useNavTone } from '../../hooks/useNavTone';
 
 /** Past this many px of page scroll the bar turns from transparent to glass. */
 const GLASS_AFTER_PX = 24;
@@ -54,12 +55,20 @@ const EXPLORE_ITEMS = [
   { id: 'flatmates', label: 'Flatmates & Rooms' },
   { id: 'family_stays', label: 'Family Stays', badge: 'Meals' },
   { id: 'entire_flats', label: 'Entire Flats' },
+  // The view with every active listing (private and shared rooms included) and the Room Type
+  // filter. It has no tab of its own in the discovery bar, so this row is its entry point.
+  { id: 'places', label: 'All listings' },
 ] as const;
 
 // Shared class strings: one text link style for the bar, one row style for menus and the drawer.
 const NAV_LINK =
   'min-h-[44px] px-3 rounded-full inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap press-scale transition-colors duration-200 ease-apple';
 const NAV_LINK_IDLE = 'text-charcoal-700 hover:text-ink hover:bg-charcoal-900/5';
+// The same link over a dark section (see useNavTone): ivory text, ivory hover fill.
+const NAV_LINK_IDLE_DARK = 'text-ivory-50/80 hover:text-ivory-50 hover:bg-ivory-50/10';
+// Popovers are light surfaces even when the bar is dark, so they keep the default focus ring.
+const MENU_PANEL =
+  'on-light absolute mt-2 bg-surface rounded-2xl shadow-card border border-charcoal-900/10 py-2 z-50';
 const MENU_ROW_BASE =
   'w-full min-h-[44px] px-4 flex items-center gap-3 text-left text-sm transition-colors duration-200 ease-apple';
 const MENU_ROW = `${MENU_ROW_BASE} font-medium text-charcoal-700 hover:text-ink hover:bg-charcoal-900/5`;
@@ -103,6 +112,13 @@ export const Navbar: React.FC = () => {
   );
   const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > GLASS_AFTER_PX));
+  // Over a dark section the glass bar flips to its light-on-dark colours. The clear
+  // top-of-page bar and the solid bar above an open drawer never do.
+  const tone = useNavTone();
+  const onDark = scrolled && tone === 'dark' && !mobileMenuOpen;
+  const navIdle = onDark ? NAV_LINK_IDLE_DARK : NAV_LINK_IDLE;
+  const navOpen = onDark ? 'text-ivory-50 bg-ivory-50/10' : 'text-ink bg-charcoal-900/5';
+  const navChevron = onDark ? 'text-ivory-50/70' : 'text-charcoal-500';
 
   const exploreRef = useRef<HTMLDivElement>(null);
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
@@ -204,9 +220,11 @@ export const Navbar: React.FC = () => {
       className={`sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300 ease-apple ${
         mobileMenuOpen
           ? 'bg-canvas border-charcoal-900/10'
-          : scrolled
-            ? 'glass border-transparent'
-            : 'bg-transparent border-transparent'
+          : onDark
+            ? 'glass-dark on-dark border-transparent'
+            : scrolled
+              ? 'glass border-transparent'
+              : 'bg-transparent border-transparent'
       }`}
     >
       {/* Reading progress: a 2px bar hanging under the bar (not rendered under reduced motion) */}
@@ -225,14 +243,19 @@ export const Navbar: React.FC = () => {
           <div className="flex items-center gap-4 xl:gap-8 min-w-0">
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('places');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              // Home is the top of the page. The discovery category the visitor chose is kept:
+              // switching it here would leave the hero's category control with nothing selected.
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               className="group text-left rounded-xl -ml-1 px-1 min-h-[44px] flex items-center gap-1.5 shrink-0"
               aria-label="Aashvo home"
             >
-              <span className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-forest-800 transition-colors duration-200 ease-apple group-hover:text-forest-900">
+              <span
+                className={`font-serif text-2xl sm:text-3xl font-bold tracking-tight transition-colors duration-200 ease-apple ${
+                  onDark
+                    ? 'text-ivory-50 group-hover:text-ivory-50/80'
+                    : 'text-forest-800 group-hover:text-forest-900'
+                }`}
+              >
                 aashvo
               </span>
               <span
@@ -243,8 +266,8 @@ export const Navbar: React.FC = () => {
 
             {/* Desktop navigation (lg and up): four destinations, nothing duplicated in the account menu */}
             <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
-              {/* Explore: a click (or Enter, Space, ArrowDown) opens the category menu.
-                  Opening also shows all places, which is what the button always did. */}
+              {/* Explore: a click (or Enter, Space, ArrowDown) only opens or closes the category
+                  menu. Choosing a category is what changes the tab and scrolls the page. */}
               <div
                 ref={exploreRef}
                 className="relative"
@@ -255,13 +278,7 @@ export const Navbar: React.FC = () => {
                 <button
                   ref={exploreButtonRef}
                   type="button"
-                  onClick={() => {
-                    if (!exploreDropdownOpen) {
-                      setActiveTab('places');
-                      scrollToSection('discovery-section');
-                    }
-                    setExploreDropdownOpen(!exploreDropdownOpen);
-                  }}
+                  onClick={() => setExploreDropdownOpen(!exploreDropdownOpen)}
                   onKeyDown={(e) => {
                     if (e.key !== 'ArrowDown' || exploreDropdownOpen) return;
                     e.preventDefault();
@@ -271,14 +288,12 @@ export const Navbar: React.FC = () => {
                   aria-haspopup="menu"
                   aria-expanded={exploreDropdownOpen}
                   aria-controls="explore-menu"
-                  className={`${NAV_LINK} ${
-                    exploreDropdownOpen ? 'text-ink bg-charcoal-900/5' : NAV_LINK_IDLE
-                  }`}
+                  className={`${NAV_LINK} ${exploreDropdownOpen ? navOpen : navIdle}`}
                 >
                   <span>Explore</span>
                   <ChevronDown
                     aria-hidden="true"
-                    className={`w-4 h-4 text-charcoal-500 transition-transform duration-200 ease-apple ${exploreDropdownOpen ? 'rotate-180' : ''}`}
+                    className={`w-4 h-4 ${navChevron} transition-[transform,color] duration-200 ease-apple ${exploreDropdownOpen ? 'rotate-180' : ''}`}
                   />
                 </button>
 
@@ -292,7 +307,7 @@ export const Navbar: React.FC = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
                       transition={{ duration: 0.2, ease: APPLE_EASE }}
-                      className="absolute left-0 mt-2 w-60 bg-surface rounded-2xl shadow-card border border-charcoal-900/10 py-2 z-50"
+                      className={`${MENU_PANEL} left-0 w-60`}
                     >
                       {EXPLORE_ITEMS.map((item) => (
                         <button
@@ -323,21 +338,21 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openConnectModal('discover')}
-                className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                className={`${NAV_LINK} ${navIdle}`}
               >
                 Connect
               </button>
               <button
                 type="button"
                 onClick={() => setIsSavedOpen(true)}
-                className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                className={`${NAV_LINK} ${navIdle}`}
               >
                 Saved
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection('our-founders')}
-                className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                className={`${NAV_LINK} ${navIdle}`}
               >
                 Founders
               </button>
@@ -348,17 +363,24 @@ export const Navbar: React.FC = () => {
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div className="hidden md:flex items-center gap-2 shrink-0">
               {/* In-App Notifications Center */}
-              <NotificationCenter />
+              <NotificationCenter onDark={onDark} />
 
-              {/* Admin Badge: Restricted to verified staff identity */}
+              {/* Admin Badge: Restricted to verified staff identity. Below xl the bar has no room
+                  for its words beside the account menu and "List your place" (119px free at
+                  1024px, the link needs 183px), so it is the icon alone there; the name stays
+                  for assistive technology and as a tooltip. */}
               {isTrustedAdminSession(currentUser) && (
                 <button
                   type="button"
                   onClick={() => setIsAdminOpen(true)}
-                  className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                  title="Moderation Console"
+                  className={`${NAV_LINK} ${navIdle}`}
                 >
-                  <ShieldCheck className="w-4 h-4 text-forest-700 shrink-0" aria-hidden="true" />
-                  <span>Moderation Console</span>
+                  <ShieldCheck
+                    className={`w-4 h-4 shrink-0 transition-colors duration-200 ease-apple ${onDark ? 'text-ivory-50' : 'text-forest-700'}`}
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only xl:not-sr-only">Moderation Console</span>
                 </button>
               )}
 
@@ -377,7 +399,11 @@ export const Navbar: React.FC = () => {
                     aria-haspopup="menu"
                     aria-expanded={profileDropdownOpen}
                     aria-controls="account-menu"
-                    className="min-h-[44px] flex items-center gap-2 text-sm font-medium text-charcoal-700 hover:text-ink bg-surface pl-2 pr-3 rounded-full border border-charcoal-900/10 transition-colors duration-200 ease-apple whitespace-nowrap press-scale"
+                    className={`min-h-[44px] flex items-center gap-2 text-sm font-medium pl-2 pr-3 rounded-full border transition-colors duration-200 ease-apple whitespace-nowrap press-scale ${
+                      onDark
+                        ? 'text-ivory-50/80 hover:text-ivory-50 bg-ivory-50/10 border-ivory-50/20'
+                        : 'text-charcoal-700 hover:text-ink bg-surface border-charcoal-900/10'
+                    }`}
                   >
                     <span
                       aria-hidden="true"
@@ -388,135 +414,148 @@ export const Navbar: React.FC = () => {
                     <span className="max-w-[110px] truncate">{currentUser.name}</span>
                     <ChevronDown
                       aria-hidden="true"
-                      className="w-4 h-4 text-charcoal-500 shrink-0"
+                      className={`w-4 h-4 shrink-0 ${navChevron} transition-[transform,color] duration-200 ease-apple ${profileDropdownOpen ? 'rotate-180' : ''}`}
                     />
                   </button>
 
-                  {profileDropdownOpen && (
-                    <div
-                      id="account-menu"
-                      role="menu"
-                      aria-label="Account"
-                      className="absolute right-0 mt-2 w-72 bg-surface rounded-2xl shadow-card border border-charcoal-900/10 py-2 z-50"
-                    >
-                      <div className="px-4 pt-2 pb-3 border-b border-charcoal-900/10">
-                        <p className="text-sm font-semibold text-ink truncate">
-                          {currentUser.name}
-                        </p>
-                        <p className="text-caption text-charcoal-500 truncate">
-                          {currentUser.email}
-                        </p>
-                        <p className="mt-2 text-caption text-charcoal-500">
-                          Active persona:{' '}
-                          <span className="font-semibold text-ink capitalize">{personaLabel}</span>
-                          <span aria-hidden="true"> · </span>
-                          Role: <span className="capitalize">{currentUser.role}</span>
-                        </p>
-                      </div>
-
-                      {marketplaceProfiles && marketplaceProfiles.length > 1 && (
-                        <div className="py-2 border-b border-charcoal-900/10">
-                          <p className="px-4 pb-1 text-caption text-charcoal-500">Switch persona</p>
-                          {marketplaceProfiles
-                            .filter((p) => !p.isCurrentActive)
-                            .map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                role="menuitem"
-                                onClick={async () => {
-                                  await switchMarketplaceProfile(p.profileType);
-                                  setProfileDropdownOpen(false);
-                                }}
-                                className={`${MENU_ROW} justify-between`}
-                              >
-                                <span className="capitalize">
-                                  {p.displayName || p.profileType.replace('_', ' ')}
-                                </span>
-                                <span className="text-caption text-forest-700 font-semibold">
-                                  Switch
-                                </span>
-                              </button>
-                            ))}
-                        </div>
-                      )}
-
-                      <div className="py-2">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            focusProfileButton();
-                            openMyProfileModal();
-                          }}
-                          className={MENU_ROW}
-                        >
-                          <User className="w-4 h-4 text-forest-700 shrink-0" aria-hidden="true" />
-                          <span className="flex-1">My Profile & Personas</span>
-                          {profileCompletion && (
-                            <span className="text-caption bg-sand-100 text-forest-950 px-2 py-0.5 rounded-full font-semibold tabular-nums">
-                              {profileCompletion.totalPercent}%
+                  <AnimatePresence>
+                    {profileDropdownOpen && (
+                      <motion.div
+                        id="account-menu"
+                        role="menu"
+                        aria-label="Account"
+                        initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                        transition={{ duration: 0.2, ease: APPLE_EASE }}
+                        className={`${MENU_PANEL} right-0 w-72`}
+                      >
+                        <div className="px-4 pt-2 pb-3 border-b border-charcoal-900/10">
+                          <p className="text-sm font-semibold text-ink truncate">
+                            {currentUser.name}
+                          </p>
+                          <p className="text-caption text-charcoal-500 truncate">
+                            {currentUser.email}
+                          </p>
+                          <p className="mt-2 text-caption text-charcoal-500">
+                            Active persona:{' '}
+                            <span className="font-semibold text-ink capitalize">
+                              {personaLabel}
                             </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            focusProfileButton();
-                            openOnboardingModal();
-                          }}
-                          className={MENU_ROW}
-                        >
-                          <PlusCircle
-                            className="w-4 h-4 text-forest-700 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span>Edit / Complete Profile Flow</span>
-                        </button>
-                        {utilityItems.map(({ label, icon: Icon, onSelect }) => (
+                            <span aria-hidden="true"> · </span>
+                            Role: <span className="capitalize">{currentUser.role}</span>
+                          </p>
+                        </div>
+
+                        {marketplaceProfiles && marketplaceProfiles.length > 1 && (
+                          <div className="py-2 border-b border-charcoal-900/10">
+                            <p className="px-4 pb-1 text-caption text-charcoal-500">
+                              Switch persona
+                            </p>
+                            {marketplaceProfiles
+                              .filter((p) => !p.isCurrentActive)
+                              .map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={async () => {
+                                    await switchMarketplaceProfile(p.profileType);
+                                    setProfileDropdownOpen(false);
+                                  }}
+                                  className={`${MENU_ROW} justify-between`}
+                                >
+                                  <span className="capitalize">
+                                    {p.displayName || p.profileType.replace('_', ' ')}
+                                  </span>
+                                  <span className="text-caption text-forest-700 font-semibold">
+                                    Switch
+                                  </span>
+                                </button>
+                              ))}
+                          </div>
+                        )}
+
+                        <div className="py-2">
                           <button
-                            key={label}
                             type="button"
                             role="menuitem"
                             onClick={() => {
                               setProfileDropdownOpen(false);
                               focusProfileButton();
-                              onSelect();
+                              openMyProfileModal();
                             }}
                             className={MENU_ROW}
                           >
-                            <Icon className="w-4 h-4 text-forest-700 shrink-0" aria-hidden="true" />
-                            <span>{label}</span>
+                            <User className="w-4 h-4 text-forest-700 shrink-0" aria-hidden="true" />
+                            <span className="flex-1">My Profile & Personas</span>
+                            {profileCompletion && (
+                              <span className="text-caption bg-sand-100 text-forest-950 px-2 py-0.5 rounded-full font-semibold tabular-nums">
+                                {profileCompletion.totalPercent}%
+                              </span>
+                            )}
                           </button>
-                        ))}
-                      </div>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setProfileDropdownOpen(false);
+                              focusProfileButton();
+                              openOnboardingModal();
+                            }}
+                            className={MENU_ROW}
+                          >
+                            <PlusCircle
+                              className="w-4 h-4 text-forest-700 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>Edit / Complete Profile Flow</span>
+                          </button>
+                          {utilityItems.map(({ label, icon: Icon, onSelect }) => (
+                            <button
+                              key={label}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setProfileDropdownOpen(false);
+                                focusProfileButton();
+                                onSelect();
+                              }}
+                              className={MENU_ROW}
+                            >
+                              <Icon
+                                className="w-4 h-4 text-forest-700 shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>{label}</span>
+                            </button>
+                          ))}
+                        </div>
 
-                      <div className="border-t border-charcoal-900/10 pt-2">
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            logout();
-                          }}
-                          className={`${MENU_ROW_BASE} font-medium text-danger underline-offset-4 hover:underline`}
-                        >
-                          <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          <span>Sign out</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                        <div className="border-t border-charcoal-900/10 pt-2">
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setProfileDropdownOpen(false);
+                              logout();
+                            }}
+                            className={`${MENU_ROW_BASE} font-medium text-danger underline-offset-4 hover:underline`}
+                          >
+                            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>Sign out</span>
+                          </button>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               ) : (
                 /* Logged-out: a single text link. Registration is the second tab of the sign-in dialog. */
                 <button
                   type="button"
                   onClick={() => openAuthModal('signin')}
-                  className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                  className={`${NAV_LINK} ${navIdle}`}
                 >
                   Sign in
                 </button>
@@ -526,9 +565,13 @@ export const Navbar: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsListPropertyOpen(true)}
-                className="min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 text-sm font-semibold px-5 rounded-full transition-[background-color,transform] duration-200 ease-apple flex items-center whitespace-nowrap press-scale"
+                className={`min-h-[44px] border bg-transparent text-sm font-medium px-5 rounded-full transition-[background-color,border-color,color,transform] duration-200 ease-apple flex items-center whitespace-nowrap press-scale ${
+                  onDark
+                    ? 'border-ivory-50/40 text-ivory-50 hover:bg-ivory-50/10 hover:border-ivory-50/60'
+                    : 'border-charcoal-900/20 text-ink hover:bg-charcoal-900/5 hover:border-charcoal-900/30'
+                }`}
               >
-                <span>Get started</span>
+                <span>List your place</span>
               </button>
             </div>
 
@@ -538,12 +581,12 @@ export const Navbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => openAuthModal('signin')}
-                  className={`${NAV_LINK} ${NAV_LINK_IDLE}`}
+                  className={`${NAV_LINK} ${navIdle}`}
                 >
                   Sign in
                 </button>
               )}
-              <NotificationCenter />
+              <NotificationCenter onDark={onDark} />
             </div>
 
             {/* Single Shared Tablet & Mobile Drawer Toggle (< 1024px) */}
@@ -551,7 +594,7 @@ export const Navbar: React.FC = () => {
               type="button"
               ref={menuToggleRef}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-charcoal-700 hover:text-ink hover:bg-charcoal-900/5 transition-colors duration-200 ease-apple press-scale shrink-0"
+              className={`lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl ${navIdle} transition-colors duration-200 ease-apple press-scale shrink-0`}
               aria-label="Toggle navigation menu"
               aria-haspopup="dialog"
               aria-expanded={mobileMenuOpen}

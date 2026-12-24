@@ -43,8 +43,9 @@ export const ArchitecturalLandscape: React.FC<ArchitecturalLandscapeProps> = ({
       id="architectural-landscape"
       data-testid="hero-art"
       aria-hidden="true"
-      // Clipped at the sides and the bottom only, so the sun's glow can bloom up into the hero.
-      className={`relative w-full select-none pointer-events-none h-44 sm:h-60 lg:h-[clamp(14rem,31vh,20rem)] [clip-path:inset(-18rem_0_0_0)] ${className}`}
+      // `.hero-scene` (index.css) holds the geometry: the height, the clip that lets the sun's
+      // glow bloom up into the hero, and from lg the margin that seats the roof under the hubs.
+      className={`relative w-full select-none pointer-events-none hero-scene h-44 sm:h-60 lg:h-[var(--scene-h)] ${className}`}
     >
       <Layer.SkyLayer />
       {LAYERS.map(([name, Art, speed]) => (
