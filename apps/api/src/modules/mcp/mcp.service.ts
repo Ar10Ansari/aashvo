@@ -57,9 +57,14 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_CALLS = 60;
 const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
 const MAX_IDEMPOTENCY_ENTRIES = 500;
+/**
+ * Safety limit for sentences the server builds from profile text. The longest one joins every
+ * shared locality (20 entries of up to 120 characters), so genuine text is never cut.
+ */
+const MAX_GENERATED_TEXT_LEN = 3000;
 
 const PROMPT_INJECTION_RE =
-  /\b(ignore\s+(?:previous|prior|all)\s+(?:instructions|rules|prompts)|reveal\s+(?:system\s+prompt|api\s+key|secret)|dump\s+all\s+users|<\/?system>|drop\s+table)\b/i;
+  /\b(?:ignore\s+(?:previous|prior|all)\s+(?:instructions|rules|prompts)|reveal\s+(?:system\s+prompt|api\s+key|secret)|dump\s+all\s+users|drop\s+table)\b|<\/?system>/i;
 
 function scrubUntrustedText(raw: string | null | undefined, maxLen = 400): string {
   if (!raw) return '';
@@ -73,6 +78,26 @@ function scrubUntrustedText(raw: string | null | undefined, maxLen = 400): strin
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 3)}...` : cleaned;
 }
 
+/** Scrubs each entry of a free-text list, such as amenities or target localities. */
+function scrubUntrustedList(raw: readonly string[] | null | undefined, maxLen: number): string[] {
+  return (raw ?? []).map((item) => scrubUntrustedText(item, maxLen));
+}
+
+/**
+ * Scrubs every string inside server-built data that embeds text typed by users, such as a
+ * compatibility breakdown. Numbers, booleans and dates pass through unchanged.
+ */
+function scrubUntrustedDeep<T>(value: T, maxLen: number): T {
+  if (typeof value === 'string') return scrubUntrustedText(value, maxLen) as T;
+  if (Array.isArray(value)) return value.map((item) => scrubUntrustedDeep(item, maxLen)) as T;
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, scrubUntrustedDeep(item, maxLen)]),
+    ) as T;
+  }
+  return value;
+}
+
 function assertNoInjection(text: string | undefined, fieldName: string): void {
   if (!text) return;
   if (PROMPT_INJECTION_RE.test(text)) {
@@ -80,6 +105,20 @@ function assertNoInjection(text: string | undefined, fieldName: string): void {
       code: 'MCP_PROMPT_INJECTION_BLOCKED',
       message: `Disallowed instruction-override pattern detected in "${fieldName}".`,
     });
+  }
+}
+
+/**
+ * Checks every string argument of a tool call, including strings inside lists. Running it on
+ * the whole argument object means a free-text field added to a schema later is covered too;
+ * enum, id and phone values can never match the pattern, so checking them is harmless.
+ */
+function assertArgsFreeOfInjection(args: unknown): void {
+  if (!args || typeof args !== 'object') return;
+  for (const [fieldName, value] of Object.entries(args)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === 'string') assertNoInjection(item, fieldName);
+    }
   }
 }
 
@@ -362,6 +401,7 @@ export class McpService {
         : `ip:${context.ipAddress ?? 'unknown'}`;
       try {
         this.enforceRateLimit(actorKey);
+        assertArgsFreeOfInjection(parsed.data);
         const resultData = await withTimeout(
           this.executeAllowedTool(descriptor.name, parsed.data, context),
           TOOL_TIMEOUT_MS,
@@ -465,9 +505,9 @@ export class McpService {
             propertyType: item.propertyType,
             roomType: item.roomType,
             furnishing: item.furnishing,
-            locality: item.locality,
-            city: item.city,
-            maskedAddress: maskPublicAddress('', item.locality, item.city),
+            locality: scrubUntrustedText(item.locality, 120),
+            city: scrubUntrustedText(item.city, 80),
+            maskedAddress: scrubUntrustedText(maskPublicAddress('', item.locality, item.city), 240),
             rentAmount: item.rentAmount,
             depositAmount: item.depositAmount,
             maintenanceCharge: item.maintenanceCharge,
@@ -475,8 +515,8 @@ export class McpService {
             familyLivesOnProperty: item.familyLivesOnProperty,
             mealsOffered: item.mealsOffered,
             optionalMealCost: item.optionalMealCost,
-            amenities: item.amenities.slice(0, 12),
-            availableFrom: item.availableFrom,
+            amenities: scrubUntrustedList(item.amenities.slice(0, 12), 80),
+            availableFrom: scrubUntrustedText(item.availableFrom, 80),
             primaryPhotoUrl: item.primaryPhotoUrl,
           })),
         };
@@ -499,9 +539,9 @@ export class McpService {
           familyStays: res.data.map((stay) => ({
             id: stay.id,
             title: scrubUntrustedText(stay.title, 140),
-            locality: stay.locality,
-            city: stay.city,
-            maskedAddress: maskPublicAddress('', stay.locality, stay.city),
+            locality: scrubUntrustedText(stay.locality, 120),
+            city: scrubUntrustedText(stay.city, 80),
+            maskedAddress: scrubUntrustedText(maskPublicAddress('', stay.locality, stay.city), 240),
             rentAmount: stay.rentAmount,
             depositAmount: stay.depositAmount,
             familyLivesOnProperty: true,
@@ -514,7 +554,7 @@ export class McpService {
                   ? `Home-cooked meals are optional for ₹${stay.optionalMealCost ?? 'custom fee'}/mo extra.`
                   : 'Meals are not included (stay only).',
             optionalMealCost: stay.optionalMealCost,
-            amenities: stay.amenities.slice(0, 12),
+            amenities: scrubUntrustedList(stay.amenities.slice(0, 12), 80),
             primaryPhotoUrl: stay.primaryPhotoUrl,
           })),
         };
@@ -534,11 +574,14 @@ export class McpService {
           propertyType: detail.propertyType,
           roomType: detail.roomType,
           furnishing: detail.furnishing,
-          locality: detail.locality,
-          city: detail.city,
-          state: detail.state,
+          locality: scrubUntrustedText(detail.locality, 120),
+          city: scrubUntrustedText(detail.city, 80),
+          state: detail.state ? scrubUntrustedText(detail.state, 80) : detail.state,
           // Always preserve privacy-safe masked address to AI tool responses
-          maskedAddress: maskPublicAddress(detail.addressShort, detail.locality, detail.city),
+          maskedAddress: scrubUntrustedText(
+            maskPublicAddress(detail.addressShort, detail.locality, detail.city),
+            240,
+          ),
           rentAmount: detail.rentAmount,
           depositAmount: detail.depositAmount,
           maintenanceCharge: detail.maintenanceCharge,
@@ -547,10 +590,10 @@ export class McpService {
           familyLivesOnProperty: detail.familyLivesOnProperty,
           mealsOffered: detail.mealsOffered,
           optionalMealCost: detail.optionalMealCost,
-          amenities: detail.amenities,
+          amenities: scrubUntrustedList(detail.amenities, 80),
           houseRules: detail.houseRules.map((r) => scrubUntrustedText(r, 120)),
-          availableFrom: detail.availableFrom,
-          ownerFirstName: detail.owner?.fullName?.split(/\s+/)[0] ?? 'Host',
+          availableFrom: scrubUntrustedText(detail.availableFrom, 80),
+          ownerFirstName: scrubUntrustedText(detail.owner?.fullName, 120).split(/\s+/)[0] || 'Host',
           ownerVerified: Boolean(detail.owner?.idVerified || detail.owner?.phoneVerified),
           photos: detail.photos.slice(0, 6).map((p) => p.photoUrl),
         };
@@ -577,18 +620,21 @@ export class McpService {
             userId: c.userId,
             displayName: scrubUntrustedText(c.displayName, 60),
             occupation: scrubUntrustedText(c.occupation, 80),
-            city: c.city,
-            targetLocalities: c.targetLocalities,
+            city: scrubUntrustedText(c.city, 80),
+            targetLocalities: scrubUntrustedList(c.targetLocalities, 120),
             budgetMax: c.budgetMax,
             hasRoom: c.hasRoom,
             foodHabit: c.foodHabit,
             sleepRoutine: c.sleepRoutine,
             cleanliness: c.cleanliness,
-            smoking: c.smoking,
+            smoking: scrubUntrustedText(c.smoking, 64),
             petFriendly: c.petFriendly,
             verified: c.verified,
             compatibilityScore: c.compatibility?.overallScore ?? null,
-            compatibilityReasons: c.compatibility?.explanations ?? [],
+            compatibilityReasons: scrubUntrustedList(
+              c.compatibility?.explanations,
+              MAX_GENERATED_TEXT_LEN,
+            ),
             bio: scrubUntrustedText(c.bio, 220),
           })),
         };
@@ -629,6 +675,9 @@ export class McpService {
         if (!targetFlatmate) {
           throw new BadRequestException('Target flatmate profile is not published or visible.');
         }
+        // The other person typed these, so they are scrubbed once here and reused below.
+        const targetName = scrubUntrustedText(targetFlatmate.profile.fullName, 120);
+        const targetCity = scrubUntrustedText(targetFlatmate.city, 80);
         if (!callerFlatmate) {
           return {
             hasCallerFlatmateProfile: false,
@@ -637,8 +686,8 @@ export class McpService {
               'Create and publish your AASHVO Connect flatmate profile to unlock deterministic 7-dimension compatibility scores.',
             targetSummary: {
               userId: targetFlatmate.userId,
-              displayName: targetFlatmate.profile.fullName,
-              city: targetFlatmate.city,
+              displayName: targetName,
+              city: targetCity,
               budgetMax: Number(targetFlatmate.budgetMax),
               foodHabit: targetFlatmate.foodHabit,
               sleepRoutine: targetFlatmate.sleepRoutine,
@@ -702,7 +751,7 @@ export class McpService {
         const tradeoffs: string[] = [];
         if (callerFlatmate.sleepRoutine !== targetFlatmate.sleepRoutine) {
           tradeoffs.push(
-            `Schedule difference: You prefer ${callerFlatmate.sleepRoutine}, while ${targetFlatmate.profile.fullName} prefers ${targetFlatmate.sleepRoutine}.`,
+            `Schedule difference: You prefer ${callerFlatmate.sleepRoutine}, while ${targetName} prefers ${targetFlatmate.sleepRoutine}.`,
           );
         }
         if (callerFlatmate.foodHabit !== targetFlatmate.foodHabit) {
@@ -721,7 +770,7 @@ export class McpService {
         );
         const icebreakers = [
           sharedInterests.length > 0
-            ? `Ask about ${sharedInterests[0]} and how they balance shared space in ${targetFlatmate.city}.`
+            ? `Ask about ${scrubUntrustedText(sharedInterests[0], 60)} and how they balance shared space in ${targetCity}.`
             : `Ask how they prefer splitting kitchen utensils, cleaning rosters, and monthly utilities.`,
           'Align on guest visits, work-from-home call hours, and move-in readiness before exchanging deposits.',
         ];
@@ -730,9 +779,9 @@ export class McpService {
           hasCallerFlatmateProfile: true,
           deterministicScoreAvailable: true,
           targetUserId: targetFlatmate.userId,
-          targetName: targetFlatmate.profile.fullName,
+          targetName,
           overallScore: breakdown.overallScore,
-          dimensions: breakdown,
+          dimensions: scrubUntrustedDeep(breakdown, MAX_GENERATED_TEXT_LEN),
           tradeoffs,
           icebreakers,
           safetyNotice:
@@ -752,8 +801,8 @@ export class McpService {
           comparison: details.map((d) => ({
             id: d.id,
             title: scrubUntrustedText(d.title, 120),
-            city: d.city,
-            locality: d.locality,
+            city: scrubUntrustedText(d.city, 80),
+            locality: scrubUntrustedText(d.locality, 120),
             category: d.category,
             roomType: d.roomType,
             furnishing: d.furnishing,
@@ -766,7 +815,7 @@ export class McpService {
             optionalMealCost: d.optionalMealCost,
             estimatedMonthlyRecurring:
               d.rentAmount + d.maintenanceCharge + (d.optionalMealCost ?? 0),
-            amenities: d.amenities,
+            amenities: scrubUntrustedList(d.amenities, 80),
           })),
         };
       }
@@ -784,8 +833,8 @@ export class McpService {
             targetId: s.targetId,
             title: scrubUntrustedText(s.title, 120),
             subtitle: s.subtitle ? scrubUntrustedText(s.subtitle, 120) : null,
-            city: s.city,
-            locality: s.locality ?? null,
+            city: scrubUntrustedText(s.city, 80),
+            locality: s.locality ? scrubUntrustedText(s.locality, 120) : null,
             priceMonthly: s.priceMonthly ?? null,
             isAvailable: s.isAvailable,
             availabilityStatus: s.availabilityStatus,
@@ -931,7 +980,7 @@ export class McpService {
           inquiryId: created.id,
           status: created.status,
           targetType: created.targetType,
-          targetTitle: created.targetTitle ?? null,
+          targetTitle: created.targetTitle ? scrubUntrustedText(created.targetTitle, 160) : null,
           createdAt: created.createdAt,
         };
 

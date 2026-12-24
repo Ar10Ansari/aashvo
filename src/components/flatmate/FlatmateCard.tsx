@@ -2,197 +2,222 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Flatmate } from '../../types';
 import { formatINR } from '../../utils/formatters';
 import { calculateFlatmateCompatibility } from '../../services/marketplaceService';
-import { MapPin, MessageCircle, CheckCircle2, Sparkles, Bookmark, Utensils, Clock, Heart } from 'lucide-react';
+import {
+  MapPin,
+  MessageCircle,
+  CheckCircle2,
+  Bookmark,
+  Sparkles,
+  Utensils,
+  Moon,
+  Brush,
+  PawPrint,
+  type LucideIcon,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { savedService } from '../../services/savedService';
+import { useSavedItem } from '../../hooks/useSavedItem';
 
 interface FlatmateCardProps {
   flatmate: Flatmate;
   onSelect: (flatmate: Flatmate) => void;
 }
 
+function readSavedPreferences(): Partial<Flatmate> | null {
+  try {
+    const saved = localStorage.getItem('aashvo_flatmate_preferences');
+    const parsed: unknown = saved ? JSON.parse(saved) : null;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      Object.keys(parsed).length > 0
+    ) {
+      return parsed as Partial<Flatmate>;
+    }
+  } catch {
+    // Unreadable storage or a malformed payload means there are no saved preferences.
+  }
+  return null;
+}
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return (
+    parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : name.trim().slice(0, 2)
+  ).toUpperCase();
+}
+
+const PILL =
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap';
+const CHIP =
+  'inline-flex items-center gap-1.5 rounded-full border border-charcoal-900/10 bg-ivory-100 px-2.5 py-1 text-caption font-medium text-charcoal-800';
+
 export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }) => {
   const { currentUser, showToast } = useApp();
-  const [isSaved, setIsSaved] = useState(false);
-
-  useEffect(() => {
-    if (currentUser) {
-      savedService
-        .checkSaved('flatmate_profile', flatmate.id)
-        .then((res) => setIsSaved(res.isSaved))
-        .catch(() => {});
-    }
-  }, [currentUser, flatmate.id]);
+  const { saved, toggle: toggleSaved } = useSavedItem('flatmate_profile', flatmate.id);
 
   const handleToggleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) {
-      if (showToast) showToast('Please sign in to save flatmates.');
+      if (showToast) showToast('Please sign in to save flatmates.', 'info');
       return;
     }
     try {
-      if (isSaved) {
-        await savedService.unsaveItem('flatmate_profile', flatmate.id);
-        setIsSaved(false);
-        if (showToast) showToast('Removed from saved.');
-      } else {
-        await savedService.saveItem('flatmate_profile', flatmate.id);
-        setIsSaved(true);
-        if (showToast) showToast('Saved flatmate to shortlist!');
+      const nowSaved = await toggleSaved();
+      if (showToast) showToast(nowSaved ? 'Saved flatmate to shortlist!' : 'Removed from saved.');
+    } catch (err: unknown) {
+      // The saved state stays as it was: a failed request must not look like a success.
+      if (showToast) {
+        showToast(err instanceof Error ? err.message : 'Failed to update saved status.', 'error');
       }
-    } catch {
-      setIsSaved(!isSaved);
     }
   };
 
-  const userPreferences: Partial<Flatmate> = useMemo(() => {
-    const saved = localStorage.getItem('aashvo_flatmate_preferences');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {
-        // Ignore malformed local preference payloads and use defaults.
-      }
-    }
-    return {
-      foodHabit: 'Vegetarian',
-      sleepRoutine: 'Flexible',
-      cleanliness: 'Spotless',
-      petFriendly: true,
-      smoking: 'No',
-    };
-  }, []);
+  // A match score is shown only against preferences the visitor actually saved.
+  // Without them there is nothing honest to compare with, so the card shows no score.
+  const matchScore = useMemo(() => {
+    const preferences = readSavedPreferences();
+    return preferences ? calculateFlatmateCompatibility(preferences, flatmate).score : null;
+  }, [flatmate]);
 
-  const compatibility = useMemo(() => {
-    return calculateFlatmateCompatibility(userPreferences, flatmate);
-  }, [userPreferences, flatmate]);
+  // A failed avatar is replaced once by initials; `src` is never reassigned on error.
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [flatmate.avatar]);
+
+  // Lifestyle as chips, straight from the profile: nothing here is derived or invented.
+  const lifestyle: { label: string; icon: LucideIcon }[] = [
+    { label: flatmate.foodHabit, icon: Utensils },
+    { label: flatmate.sleepRoutine, icon: Moon },
+    { label: flatmate.cleanliness, icon: Brush },
+    ...(flatmate.petFriendly ? [{ label: 'Pet Friendly', icon: PawPrint }] : []),
+  ].filter((chip) => Boolean(chip.label));
 
   return (
-    <article
-      onClick={() => onSelect(flatmate)}
-      className="editorial-card rounded-[24px] overflow-hidden cursor-pointer flex flex-col h-full group focus-within:ring-2 focus-within:ring-forest-700/40 focus:outline-none"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(flatmate);
-        }
-      }}
-      aria-label={`View flatmate profile of ${flatmate.name}`}
-    >
-      {/* Top Banner & Avatar Header */}
-      <div className="p-5 pb-4 bg-[#FAF8F5] border-b border-charcoal-900/[0.06] flex items-start justify-between gap-2">
-        <div className="flex items-center space-x-3 min-w-0">
+    // Not a tab stop and not clickable itself: the name button below is the one control that
+    // opens the profile, and its ::after overlay makes the whole card its hit area.
+    <article className="editorial-card relative rounded-2xl overflow-hidden cursor-pointer flex flex-col h-full group">
+      {/* Header: avatar, then a name that owns its line, then Save */}
+      <div className="p-5 bg-ivory-100/70 border-b border-charcoal-900/10">
+        <div className="flex items-start gap-3">
           <div className="relative shrink-0">
-            <img
-              src={flatmate.avatar}
-              alt={flatmate.name}
-              loading="lazy"
-              decoding="async"
-              width={64}
-              height={64}
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border-2 border-white shadow-md group-hover:scale-105 transition-transform"
-              onError={(e) => {
-                const target = e.currentTarget;
-                target.onerror = null;
-                target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80';
-              }}
-            />
-            {flatmate.verified && (
+            {flatmate.avatar && !avatarFailed ? (
+              <img
+                src={flatmate.avatar}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                width={56}
+                height={56}
+                className="w-14 h-14 rounded-2xl object-cover bg-ivory-200 ring-1 ring-charcoal-900/10 shadow-soft"
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
               <span
-                className="absolute -bottom-1 -right-1 bg-forest-700 text-white p-0.5 rounded-full border-2 border-white shadow-sm"
-                title="Verified Student/Professional Profile"
+                aria-hidden="true"
+                className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 ring-1 ring-forest-700/10 flex items-center justify-center font-serif text-lg font-semibold"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                {initialsOf(flatmate.name)}
+              </span>
+            )}
+            {flatmate.verified && (
+              <span className="absolute -bottom-1 -right-1 bg-forest-700 text-ivory-50 p-0.5 rounded-full border-2 border-surface">
+                <CheckCircle2 aria-hidden="true" className="w-3.5 h-3.5" />
+                <span className="sr-only">Verified profile</span>
               </span>
             )}
           </div>
-
-          <div className="min-w-0">
-            <h3 className="font-serif text-base sm:text-lg font-bold text-charcoal-900 group-hover:text-forest-800 transition-colors truncate">
-              {flatmate.name}, {flatmate.age}
+          {/* lg to xl is the one range where three narrow columns wrap some names onto two lines:
+            the min-height keeps every header band in a row the same height there. */}
+          <div className="min-w-0 flex-1 lg:max-xl:min-h-[4.25rem]">
+            <h3 className="font-serif text-lg font-semibold text-ink leading-snug break-words">
+              <button
+                type="button"
+                onClick={() => onSelect(flatmate)}
+                aria-label={`View flatmate profile of ${flatmate.name}, ${flatmate.age}`}
+                className="block w-full text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-forest-700"
+              >
+                {flatmate.name}, {flatmate.age}
+              </button>
             </h3>
-            <p className="text-xs text-charcoal-600 font-medium line-clamp-1">{flatmate.occupation}</p>
+            <p className="text-footnote text-charcoal-500 line-clamp-1">{flatmate.occupation}</p>
           </div>
+          <button
+            type="button"
+            onClick={handleToggleSave}
+            className={`relative z-10 w-11 h-11 -mt-1.5 -mr-1.5 shrink-0 rounded-full flex items-center justify-center press-scale ${
+              saved ? 'bg-forest-800 text-ivory-50' : 'text-charcoal-800 hover:bg-ivory-200'
+            }`}
+            aria-label={saved ? 'Remove from saved' : 'Save flatmate'}
+          >
+            <Bookmark
+              aria-hidden="true"
+              className={`w-4 h-4 ${saved ? 'fill-current' : ''}`}
+              strokeWidth={1.8}
+            />
+          </button>
         </div>
-
-        {/* Badges: Has Room + Compatibility Score + Bookmark */}
-        <div className="flex flex-col items-end gap-1.5 shrink-0">
-          <div className="flex items-center space-x-1">
+        <p className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span
+            className={`${PILL} ${
+              flatmate.hasRoom
+                ? 'border-forest-700/20 bg-forest-50 text-forest-800'
+                : 'border-sand-500/30 bg-sand-100 text-charcoal-900'
+            }`}
+          >
             <span
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shadow-2xs whitespace-nowrap ${
-                flatmate.hasRoom
-                  ? 'bg-forest-50 text-forest-800 border-forest-200'
-                  : 'bg-sand-100 text-charcoal-900 border-sand-300'
-              }`}
-            >
-              {flatmate.hasRoom ? 'Has Room' : 'Team Up'}
-            </span>
-            <button
-              type="button"
-              onClick={handleToggleSave}
-              className={`min-w-[36px] min-h-[36px] p-1.5 rounded-full border shadow-2xs press-scale transition-all flex items-center justify-center ${
-                isSaved
-                  ? 'bg-forest-800 text-sand-300 border-forest-700'
-                  : 'bg-white text-charcoal-700 hover:text-charcoal-900 border-charcoal-200'
-              }`}
-              title={isSaved ? 'Remove from saved' : 'Save flatmate'}
-              aria-label={isSaved ? 'Remove from saved' : 'Save flatmate'}
-            >
-              <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
-            </button>
-          </div>
-          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-forest-100/90 text-forest-900 border border-forest-200 shadow-2xs tabular-nums">
-            <Sparkles className="w-2.5 h-2.5 text-forest-700" />
-            <span>{compatibility.score}% Match</span>
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${flatmate.hasRoom ? 'bg-forest-600' : 'bg-sand-500'}`}
+            />
+            {flatmate.hasRoom ? 'Has Room' : 'Team Up'}
           </span>
-        </div>
+          {matchScore !== null && (
+            // Raised above the name button's card-wide overlay so the tooltip can be hovered;
+            // the click handler keeps this spot opening the profile like the rest of the card.
+            <span
+              className={`${PILL} relative z-10 cursor-pointer border-forest-800 bg-forest-800 text-ivory-50 tabular-nums`}
+              title="Scored against your saved preferences"
+              onClick={() => onSelect(flatmate)}
+            >
+              <Sparkles aria-hidden="true" className="w-3 h-3" />
+              {matchScore}% match
+              <span className="sr-only">, scored against your saved preferences</span>
+            </span>
+          )}
+        </p>
       </div>
 
       {/* Profile Body */}
-      <div className="p-5 flex-1 flex flex-col justify-between">
+      <div className="p-5 flex-1 flex flex-col justify-between gap-5">
         <div>
-          {/* Target Localities */}
-          <div className="flex items-center space-x-1 text-xs text-charcoal-700 mb-3">
-            <MapPin className="w-3.5 h-3.5 text-forest-700 flex-shrink-0" />
+          <p className="flex items-center gap-1.5 text-footnote text-charcoal-500">
+            <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{flatmate.targetLocalities.join(', ')}</span>
-          </div>
+          </p>
 
-          {/* Bio snippet */}
-          <p className="text-xs text-charcoal-700 line-clamp-2 leading-relaxed mb-4">
+          <p className="mt-2 text-sm text-charcoal-500 line-clamp-2 leading-relaxed">
             {flatmate.bio}
           </p>
 
-          {/* Lifestyle Tags (Clean consistent SVG icons, zero emojis) */}
-          <div className="flex flex-wrap gap-1.5 mb-5">
-            <span className="inline-flex items-center gap-1 text-[11px] bg-ivory-200 text-charcoal-800 px-2.5 py-0.5 rounded-md font-medium">
-              <Utensils className="w-3 h-3 text-forest-700" />
-              <span>{flatmate.foodHabit}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 text-[11px] bg-ivory-200 text-charcoal-800 px-2.5 py-0.5 rounded-md font-medium">
-              <Clock className="w-3 h-3 text-forest-700" />
-              <span>{flatmate.sleepRoutine}</span>
-            </span>
-            <span className="inline-flex items-center gap-1 text-[11px] bg-ivory-200 text-charcoal-800 px-2.5 py-0.5 rounded-md font-medium">
-              <Sparkles className="w-3 h-3 text-forest-700" />
-              <span>{flatmate.cleanliness}</span>
-            </span>
-            {flatmate.petFriendly && (
-              <span className="inline-flex items-center gap-1 text-[11px] bg-ivory-200 text-charcoal-800 px-2.5 py-0.5 rounded-md font-medium">
-                <Heart className="w-3 h-3 text-forest-700" />
-                <span>Pet Friendly</span>
-              </span>
-            )}
-          </div>
+          {/* Lifestyle chips */}
+          <ul className="mt-3.5 flex flex-wrap gap-1.5">
+            {lifestyle.map(({ label, icon: Icon }) => (
+              <li key={label} className={CHIP}>
+                <Icon aria-hidden="true" className="w-3 h-3 text-forest-700" />
+                {label}
+              </li>
+            ))}
+          </ul>
         </div>
 
         {/* Footer Budget & Connect Button */}
-        <div className="pt-4 border-t border-charcoal-100 flex items-center justify-between gap-2">
-          <div>
-            <span className="text-[11px] text-charcoal-600 font-semibold uppercase tracking-wider block">
-              Target Budget
+        <div className="pt-4 border-t border-charcoal-900/10 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="block text-caption font-semibold uppercase tracking-[0.1em] text-charcoal-500">
+              Target budget
             </span>
-            <span className="font-serif text-base sm:text-lg font-bold text-forest-900 tabular-nums">
+            <span className="font-serif text-lg font-semibold text-ink tabular-nums">
               Up to {formatINR(flatmate.budgetMax)}
             </span>
           </div>
@@ -203,9 +228,10 @@ export const FlatmateCard: React.FC<FlatmateCardProps> = ({ flatmate, onSelect }
               e.stopPropagation();
               onSelect(flatmate);
             }}
-            className="min-h-[44px] px-4 py-2 bg-forest-700 hover:bg-forest-800 text-white rounded-full text-xs font-semibold shadow-sm press-scale transition-all flex items-center space-x-1.5 shrink-0"
+            aria-label={`Connect with ${flatmate.name}`}
+            className="relative z-10 min-h-[44px] px-4 bg-forest-800 hover:bg-forest-900 text-ivory-50 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5 shrink-0"
           >
-            <MessageCircle className="w-3.5 h-3.5 text-sand-300" />
+            <MessageCircle aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Connect</span>
           </button>
         </div>

@@ -1,6 +1,5 @@
 import React from 'react';
-import { Target } from 'lucide-react';
-import { ScrollReveal } from '../motion/MotionPrimitives';
+import { Reveal, Stagger, StaggerItem, TextReveal } from '../motion';
 
 interface Founder {
   name: string;
@@ -27,85 +26,98 @@ const FOUNDERS: Founder[] = [
   },
 ];
 
+const MISSION =
+  'Making urban shared living affordable, communal, and transparent for students and working professionals across India.';
+
 export const OurFounders: React.FC = () => {
   return (
-    <section id="our-founders" className="py-16 sm:py-24 bg-[#FAF8F5] border-t border-charcoal-900/[0.06] scroll-mt-20">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <ScrollReveal>
-          <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700 block">
-              Leadership
-            </span>
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-charcoal-900 mt-2.5 tracking-[-0.025em]">
-              Our Founders
-            </h2>
-            <p className="text-sm text-charcoal-600 mt-3 leading-relaxed font-sans">
-              Built by people who experienced the friction of finding safe, affordable, and dignified shared living in India&apos;s cities.
-            </p>
+    <section
+      id="our-founders"
+      className="py-20 sm:py-28 lg:py-32 bg-ivory-100 border-t border-charcoal-900/10 scroll-mt-16"
+    >
+      <div className="max-w-7xl mx-auto px-5 sm:px-8">
+        {/* Section Header: eyebrow + title on the left, lead on the right */}
+        <div className="grid lg:grid-cols-12 gap-x-10 gap-y-5 items-end mb-10 sm:mb-14">
+          <div className="lg:col-span-6">
+            <Reveal y={12} duration={0.6}>
+              <span className="eyebrow">Leadership</span>
+            </Reveal>
+            <TextReveal
+              as="h2"
+              text="Our Founders"
+              className="font-serif text-title font-semibold text-ink mt-4"
+            />
           </div>
-        </ScrollReveal>
+          <Reveal delay={0.15} className="lg:col-span-6">
+            <p className="text-lead text-charcoal-500 max-w-xl lg:ml-auto">
+              Built by people who experienced the friction of finding safe, affordable, and
+              dignified shared living in India&apos;s cities.
+            </p>
+          </Reveal>
+        </div>
 
         {/* Founders Cards Grid (Single crisp Apple gallery container, zero fake stock portraits) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
-          {FOUNDERS.map((founder, idx) => (
-            <ScrollReveal key={founder.name} delay={idx * 0.07}>
-              <div className="h-full bg-white rounded-[28px] p-7 sm:p-9 border border-charcoal-900/[0.06] shadow-soft hover:shadow-apple transition-shadow duration-300 flex flex-col justify-between">
-                <div>
+        <Stagger gap={0.14} className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+          {FOUNDERS.map((founder) => (
+            <StaggerItem key={founder.name} y={32} className="h-full">
+              <div className="group relative overflow-hidden h-full bg-surface rounded-3xl p-6 sm:p-10 border border-charcoal-900/[0.08] shadow-soft hover:shadow-lift hover:-translate-y-1 transition-[transform,box-shadow] duration-500 ease-apple flex flex-col justify-between">
+                {/* Oversized monogram as a quiet watermark; the real one sits in the header */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute -top-3 right-5 sm:right-8 font-serif italic font-semibold text-[8rem] sm:text-[10rem] leading-none text-forest-800/[0.06] transition-transform duration-700 ease-apple group-hover:-translate-y-1"
+                >
+                  {founder.initials.charAt(0)}
+                </span>
+                <div className="relative">
                   {/* Monogram & Title Header */}
-                  <div className="flex items-center space-x-4 mb-5">
-                    <div className="w-13 h-13 rounded-2xl bg-forest-800 text-sand-300 font-serif text-lg font-semibold flex items-center justify-center flex-shrink-0 px-3.5 py-2.5 shadow-2xs">
+                  <div className="flex items-center gap-4 sm:gap-5 mb-6">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-forest-800 text-sand-300 font-serif text-lg sm:text-xl font-semibold flex items-center justify-center shrink-0 shadow-card">
                       {founder.initials}
                     </div>
                     <div>
-                      <h3 className="font-serif text-xl font-semibold text-charcoal-900 leading-snug tracking-[-0.015em]">
+                      <h3 className="font-serif text-xl sm:text-2xl font-semibold text-ink leading-snug">
                         {founder.name}
                       </h3>
-                      <p className="text-xs font-semibold text-forest-700 mt-0.5">
-                        {founder.role}
-                      </p>
+                      <p className="text-sm font-semibold text-forest-700 mt-1">{founder.role}</p>
                     </div>
                   </div>
 
                   {/* Specialities tag */}
-                  <div className="mb-3.5">
-                    <span className="text-[11px] font-medium text-charcoal-700 bg-ivory-200/80 px-3 py-1 rounded-full inline-block">
+                  <div className="mb-4">
+                    <span className="text-sm font-medium text-charcoal-700 bg-ivory-200 px-3 py-1 rounded-full inline-block">
                       {founder.specialities}
                     </span>
                   </div>
 
                   {/* Scannable Short Bio */}
-                  <p className="text-charcoal-600 text-sm leading-relaxed">
+                  <p className="text-charcoal-500 text-base sm:text-lg leading-relaxed">
                     {founder.bio}
                   </p>
                 </div>
 
                 {/* Minimal Bottom Anchor */}
-                <div className="mt-7 pt-4 border-t border-charcoal-900/[0.07] flex items-center justify-between text-[11px] font-medium text-charcoal-500">
+                <div className="relative mt-8 pt-5 border-t border-charcoal-900/10 hidden sm:flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-footnote font-medium text-charcoal-500">
                   <span>Aashvo Founding Team</span>
                   <span>Pan-India Affordable Living</span>
                 </div>
               </div>
-            </ScrollReveal>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
 
-        {/* Shared Mission Statement Card */}
-        <ScrollReveal delay={0.1}>
-          <div className="mt-8 sm:mt-10 relative overflow-hidden bg-[#102219] text-ivory-100 rounded-[32px] p-7 sm:p-10 border border-white/[0.08] text-center shadow-apple">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-sand-400/12 blur-3xl"
-            />
-            <div className="relative z-10 flex items-center justify-center space-x-2 text-sand-300 text-[11px] font-semibold uppercase tracking-[0.14em] mb-2.5">
-              <Target className="w-3.5 h-3.5" />
-              <span>Our Shared Mission</span>
-            </div>
-            <p className="relative z-10 font-serif text-lg sm:text-xl text-white font-medium max-w-2xl mx-auto leading-relaxed">
-              Making urban shared living affordable, communal, and transparent for students and working professionals across India.
-            </p>
-          </div>
-        </ScrollReveal>
+        {/* Shared mission: plain serif type on the section itself, no card */}
+        <div className="max-w-4xl mx-auto text-center pt-20 sm:pt-28 lg:pt-32 pb-2 sm:pb-4">
+          <Reveal y={12} duration={0.6}>
+            <span className="eyebrow">Our Shared Mission</span>
+          </Reveal>
+          <TextReveal
+            as="p"
+            by="word"
+            stagger={0.045}
+            text={MISSION}
+            className="font-serif text-title text-ink font-medium mt-5 sm:mt-6 text-balance"
+          />
+        </div>
       </div>
     </section>
   );

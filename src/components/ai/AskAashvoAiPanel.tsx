@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { AiCitation, AiSearchResponse } from '@aashvo/contracts';
 import {
   AlertTriangle,
@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { searchAashvoAi } from '../../services/aiService';
 import type { MealsOffered, Property, RoomType } from '../../types';
-import { TurnstileWidget } from '../security/TurnstileWidget';
+import { TurnstileWidget, isTurnstileClientEnabled } from '../security/TurnstileWidget';
+import { Stagger, StaggerItem } from '../motion';
 
 interface AskAashvoAiPanelProps {
   properties: Property[];
@@ -44,10 +45,17 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [result, setResult] = useState<AiSearchResponse | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  // The human check is mounted by the first question, not on page load.
+  const [verificationRequested, setVerificationRequested] = useState(false);
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const pendingQueryRef = useRef<string | null>(null);
+  const uid = useId();
 
-  const runSearch = async (text: string) => {
+  const runSearch = async (text: string, token: string | null = turnstileToken) => {
     const clean = text.trim();
     if (clean.length < 2) return;
+    pendingQueryRef.current = null;
+    setAwaitingVerification(false);
     setIsOpen(true);
     setIsSearching(true);
     try {
@@ -68,17 +76,40 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
           topK: 5,
         },
         properties,
-        turnstileToken,
+        token,
       );
       setResult(response);
     } finally {
       setIsSearching(false);
     }
   };
+  const runSearchRef = useRef(runSearch);
+  useEffect(() => {
+    runSearchRef.current = runSearch;
+  });
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // First question with the check enabled: mount it and answer as soon as it passes.
+  // Asking again while it is still pending sends the question without waiting.
+  const ask = (text: string) => {
+    if (text.trim().length < 2) return;
+    if (isTurnstileClientEnabled() && !turnstileToken && !verificationRequested) {
+      pendingQueryRef.current = text;
+      setVerificationRequested(true);
+      setAwaitingVerification(true);
+      return;
+    }
+    void runSearch(text);
+  };
+
+  // Stable identity: the widget re-renders its challenge whenever this callback changes.
+  const handleTokenChange = useCallback((token: string | null) => {
+    setTurnstileToken(token);
+    if (token && pendingQueryRef.current) void runSearchRef.current(pendingQueryRef.current, token);
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    await runSearch(query);
+    ask(query);
   };
 
   const handleCitationClick = (citation: AiCitation) => {
@@ -90,102 +121,143 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
   };
 
   return (
-    <div className="mb-6 rounded-2xl border border-charcoal-900/[0.08] bg-white/95 shadow-2xs overflow-hidden">
-      <div className="p-3.5 sm:p-4 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-forest-900 text-sand-200">
-              <Sparkles className="w-4 h-4" />
+    <div className="h-full rounded-3xl border border-charcoal-900/10 bg-surface shadow-card overflow-hidden">
+      <div className="p-6 sm:p-8 flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-forest-800 text-sand-300 shadow-soft">
+              <Sparkles aria-hidden="true" className="w-5 h-5" />
             </span>
             <div>
-              <h3 className="text-sm font-semibold text-charcoal-900">Ask Aashvo AI</h3>
-              <p className="text-[11px] text-charcoal-500">
-                Grounded hybrid search across verified listings &amp; zero-brokerage safety policies
+              <p className="eyebrow mb-1">Assistant</p>
+              <h3 className="font-serif text-2xl font-semibold text-ink">Ask Aashvo AI</h3>
+              <p className="mt-1 text-sm text-charcoal-500">
+                Ask about verified listings and our zero-brokerage safety policies.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsOpen((prev) => !prev)}
-            className="min-h-[36px] px-3 py-1.5 rounded-xl bg-ivory-100 hover:bg-ivory-200 text-xs font-medium text-charcoal-700 inline-flex items-center gap-1 transition-colors"
-          >
-            <span>{isOpen ? 'Hide' : 'Expand'}</span>
-            {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
+          {/* The toggle exists only once there is an answer to show or hide */}
+          {result && (
+            <button
+              type="button"
+              onClick={() => setIsOpen((prev) => !prev)}
+              aria-expanded={isOpen}
+              aria-controls={`${uid}-answer`}
+              className="min-h-[44px] px-3 rounded-xl hover:bg-ivory-200 text-footnote font-semibold text-charcoal-800 inline-flex items-center gap-1 shrink-0"
+            >
+              <span>{isOpen ? 'Hide answer' : 'Show answer'}</span>
+              {isOpen ? (
+                <ChevronUp aria-hidden="true" className="w-4 h-4" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="w-4 h-4" />
+              )}
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-charcoal-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <label htmlFor={`${uid}-question`} className="sr-only">
+              Ask Aashvo AI property or policy question
+            </label>
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-charcoal-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
             <input
+              id={`${uid}-question`}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask e.g. 'Quiet furnished room in DLF Phase 2 under 18k with WiFi'..."
-              aria-label="Ask Aashvo AI property or policy question"
-              className="w-full min-h-[44px] pl-10 pr-3 py-2 rounded-xl border border-charcoal-200 bg-ivory-50 text-xs sm:text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:outline-none focus:ring-2 focus:ring-forest-700"
+              placeholder="e.g. Quiet furnished room under 18k with WiFi"
+              className="w-full min-h-[44px] pl-11 pr-4 rounded-xl border border-charcoal-900/10 bg-canvas text-base sm:text-sm text-ink"
             />
           </div>
           <button
             type="submit"
             disabled={isSearching || query.trim().length < 2}
-            className="min-h-[44px] px-5 py-2 rounded-xl bg-forest-900 hover:bg-forest-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors press-scale shrink-0"
+            className="min-h-[44px] px-5 rounded-xl bg-forest-800 hover:bg-forest-900 disabled:opacity-50 text-ivory-50 text-sm font-semibold inline-flex items-center justify-center gap-2 press-scale shrink-0"
           >
-            <Bot className="w-4 h-4 text-sand-300" />
+            <Bot aria-hidden="true" className="w-4 h-4" />
             <span>{isSearching ? 'Searching...' : 'Ask AI'}</span>
           </button>
         </form>
 
-        <TurnstileWidget action="ai_search" onTokenChange={setTurnstileToken} />
+        {verificationRequested && (
+          <>
+            {awaitingVerification && (
+              <p role="status" className="text-footnote text-charcoal-500">
+                One quick check before your first answer. Your question is sent as soon as it
+                passes.
+              </p>
+            )}
+            <TurnstileWidget action="ai_search" onTokenChange={handleTokenChange} />
+          </>
+        )}
 
-        <div className="flex flex-wrap gap-1.5">
+        <Stagger className="flex flex-wrap gap-2">
           {SAMPLE_PROMPTS.map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              onClick={() => {
-                setQuery(sample);
-                void runSearch(sample);
-              }}
-              className="text-[11px] px-2.5 py-1 rounded-full bg-ivory-100 hover:bg-forest-50 text-charcoal-700 hover:text-forest-900 border border-charcoal-200/70 transition-colors"
-            >
-              {sample}
-            </button>
+            <StaggerItem key={sample} y={12}>
+              <button
+                type="button"
+                disabled={isSearching}
+                onClick={() => {
+                  setQuery(sample);
+                  ask(sample);
+                }}
+                className="min-h-[44px] px-4 rounded-full text-footnote font-medium text-left text-charcoal-800 bg-ivory-100 border border-charcoal-900/10 hover:border-forest-700/40 hover:bg-forest-50 hover:text-forest-900 transition-colors duration-200"
+              >
+                {sample}
+              </button>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       </div>
 
-      {isOpen && result && (
-        <div className="border-t border-charcoal-100 bg-ivory-50/70 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {result.injectionBlocked ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800">
-                  <AlertTriangle className="w-3 h-3" />
-                  Safety Filter Triggered
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
-                  <ShieldCheck className="w-3 h-3" />
-                  Grounded · {Math.round(result.confidenceScore * 100)}%
-                </span>
-              )}
-              <span className="text-[11px] text-charcoal-500">
-                Model: {result.model} · {result.latencyMs}ms
-                {result.fallbackUsed ? ' (Safe Fallback)' : ''}
-              </span>
-            </div>
+      {isSearching && !result && (
+        <div
+          role="status"
+          aria-label="Searching for an answer"
+          className="border-t border-charcoal-900/10 p-6 sm:p-8"
+        >
+          <div aria-hidden="true" className="space-y-2.5">
+            <div className="h-3 w-1/3 rounded bg-ivory-200" />
+            <div className="h-3 w-full rounded bg-ivory-200" />
+            <div className="h-3 w-4/5 rounded bg-ivory-200" />
           </div>
+        </div>
+      )}
 
-          <p className="text-xs sm:text-sm text-charcoal-800 whitespace-pre-line leading-relaxed">
+      {/* Stays mounted while collapsed so the toggle's aria-controls always points at it */}
+      {result && (
+        <div
+          id={`${uid}-answer`}
+          hidden={!isOpen}
+          aria-busy={isSearching}
+          className={`border-t border-charcoal-900/10 p-6 sm:p-8 space-y-3 ${isSearching ? 'opacity-60' : ''}`}
+        >
+          {/* No model name or latency here: those are diagnostics, not answers */}
+          {result.injectionBlocked ? (
+            <p className="inline-flex items-center gap-1.5 text-footnote font-semibold text-danger">
+              <AlertTriangle aria-hidden="true" className="w-4 h-4" />
+              Safety Filter Triggered
+            </p>
+          ) : (
+            <p className="inline-flex items-center gap-1.5 text-footnote font-medium text-success">
+              <ShieldCheck aria-hidden="true" className="w-4 h-4" />
+              Grounded · {Math.round(result.confidenceScore * 100)}%
+            </p>
+          )}
+
+          <p className="text-base text-charcoal-800 whitespace-pre-line leading-relaxed">
             {result.answer}
           </p>
 
           {result.citations.length > 0 && (
             <div className="space-y-1.5 pt-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-charcoal-500 block">
-                Verified Citations ({result.citations.length})
+              <span className="text-footnote font-semibold text-charcoal-500 block">
+                Verified citations ({result.citations.length})
               </span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {result.citations.map((cit) => {
@@ -195,25 +267,29 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
                   return (
                     <div
                       key={cit.chunkId}
-                      className="rounded-xl border border-charcoal-200/80 bg-white p-2.5 text-xs flex flex-col justify-between gap-1.5"
+                      className="rounded-xl border border-charcoal-900/10 bg-canvas p-4 text-sm flex flex-col justify-between gap-1.5"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-charcoal-900 truncate">{cit.title}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-ivory-100 text-charcoal-600 shrink-0">
+                          <span className="font-semibold text-charcoal-900 truncate">
+                            {cit.title}
+                          </span>
+                          <span className="text-caption text-charcoal-500 shrink-0">
                             {isProperty ? 'Listing' : 'Policy'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-charcoal-600 mt-1 line-clamp-2">{cit.snippet}</p>
+                        <p className="text-footnote text-charcoal-500 mt-1 line-clamp-2">
+                          {cit.snippet}
+                        </p>
                       </div>
                       {matchedInMemory && (
                         <button
                           type="button"
                           onClick={() => handleCitationClick(cit)}
-                          className="self-start text-[11px] font-semibold text-forest-800 hover:text-forest-950 inline-flex items-center gap-1"
+                          className="self-start min-h-[44px] text-footnote font-semibold text-forest-800 hover:text-forest-900 inline-flex items-center gap-1"
                         >
                           <span>Inspect Listing</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <ExternalLink aria-hidden="true" className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>

@@ -19,7 +19,7 @@ import {
   mapSupabaseFlatmateToApp,
   mapAppFlatmateToSupabaseInsert,
 } from './supabase';
-import { apiClient } from './apiClient';
+import { apiClient, ApiError } from './apiClient';
 
 interface PropertyPhotoRow {
   photo_url?: string;
@@ -1137,6 +1137,65 @@ export async function fetchFlatmatesFromBackend(
     const message = err instanceof Error ? err.message : 'Failed to fetch flatmates from backend';
     return { success: false, flatmates: [], error: message };
   }
+}
+
+/** The answer to "what is at this id?" for a page that was opened by its address. */
+export type DetailLookup<T> =
+  | { status: 'found'; item: T }
+  | { status: 'not_found'; checked: boolean }
+  | { status: 'error'; error: string };
+
+/**
+ * The API's own word for "nothing is published at this id": the record is missing, removed
+ * or not public. The error code decides, not the HTTP status: the client does not carry the
+ * status of an API error, and a 404 from a proxy or a static host is an outage, not an answer.
+ */
+const NOT_PUBLISHED_CODES = new Set(['PROPERTY_NOT_FOUND', 'FLATMATE_PROFILE_NOT_FOUND']);
+
+function isNothingPublished(err: unknown): boolean {
+  return err instanceof ApiError && NOT_PUBLISHED_CODES.has(err.code);
+}
+
+/** Record ids on the API are UUIDs; it rejects anything else before looking. */
+const API_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function fetchDetailById<T>(
+  path: string,
+  id: string,
+  map: (item: any) => T,
+  fallbackError: string,
+  signal?: AbortSignal,
+): Promise<DetailLookup<T>> {
+  // An id the API cannot hold is never sent to it: there is nothing there to find.
+  if (!API_ID.test(id)) return { status: 'not_found', checked: false };
+  try {
+    const item = await apiClient.get<any>(`${path}/${encodeURIComponent(id)}`, { signal });
+    // Anything that is not this very record (a list payload, a proxy's page) is a failure,
+    // never a listing to show.
+    if (!item || typeof item !== 'object' || String(item.id).toLowerCase() !== id.toLowerCase()) {
+      return { status: 'error', error: fallbackError };
+    }
+    return { status: 'found', item: map(item) };
+  } catch (err: unknown) {
+    if (isNothingPublished(err)) return { status: 'not_found', checked: true };
+    return { status: 'error', error: err instanceof Error ? err.message : fallbackError };
+  }
+}
+
+/** One listing with its full details (description, photos, house rules), by id. */
+export function fetchPropertyByIdFromBackend(
+  id: string,
+  signal?: AbortSignal,
+): Promise<DetailLookup<Property>> {
+  return fetchDetailById('/properties', id, mapBackendPropertyToApp, 'Failed to load listing', signal);
+}
+
+/** One flatmate profile, by id. */
+export function fetchFlatmateByIdFromBackend(
+  id: string,
+  signal?: AbortSignal,
+): Promise<DetailLookup<Flatmate>> {
+  return fetchDetailById('/flatmates', id, mapBackendFlatmateToApp, 'Failed to load profile', signal);
 }
 
 export async function fetchFamilyStaysFromBackend(

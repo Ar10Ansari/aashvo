@@ -42,10 +42,7 @@ import {
   resolveSafetyReportInSupabase,
 } from '../services/supportService';
 import { uploadSupportAttachment } from '../services/storageService';
-import {
-  supabase,
-  isLiveBackendConfigured,
-} from '../services/supabase';
+import { supabase, isLiveBackendConfigured } from '../services/supabase';
 import {
   fetchPropertiesFromBackend,
   fetchMyPropertiesFromBackend,
@@ -70,12 +67,18 @@ import {
   signOutWithBackend,
 } from '../services/authService';
 import { apiClient } from '../services/apiClient';
+import { bootDiscovery } from '../routing/entryState';
+import { replaceAddress } from '../routing/historySync';
+import { useRouteLookup, type RouteLookup } from '../routing/useRouteLookup';
+import type { AppRoute } from '../utils/appRoutes';
 import { marketplaceProfileService } from '../services/marketplaceProfileService';
 import type {
   MarketplaceProfileType,
   MarketplaceProfileView,
   ProfileCompletionBreakdown,
 } from '@aashvo/contracts';
+
+export type ToastVariant = 'success' | 'error' | 'info';
 
 interface AppContextType {
   properties: Property[];
@@ -89,6 +92,13 @@ interface AppContextType {
   setSelectedProperty: (prop: Property | null) => void;
   selectedFlatmate: Flatmate | null;
   setSelectedFlatmate: (flatmate: Flatmate | null) => void;
+  /** A listing or profile asked for by its address that is loading or could not be shown. */
+  routeLookup: RouteLookup | null;
+  /** Shows the page an address names: home, a listing or a flatmate profile. */
+  showRoute: (route: AppRoute) => void;
+  closeRouteLookup: () => void;
+  retryRouteLookup: () => void;
+  isDeadRoutePath: (path: string) => boolean;
   isListPropertyOpen: boolean;
   setIsListPropertyOpen: (open: boolean) => void;
   isAdminOpen: boolean;
@@ -138,7 +148,9 @@ interface AppContextType {
   profileCompletion: ProfileCompletionBreakdown | null;
   refreshProfileCompletion: () => Promise<void>;
   reportingTarget: { type: 'listing' | 'flatmate' | 'user'; id: string; title: string } | null;
-  setReportingTarget: (target: { type: 'listing' | 'flatmate' | 'user'; id: string; title: string } | null) => void;
+  setReportingTarget: (
+    target: { type: 'listing' | 'flatmate' | 'user'; id: string; title: string } | null,
+  ) => void;
   currentUser: User | null;
   setCurrentUser: (user: User | null) => void;
   loginAs: (role: 'renter' | 'owner' | 'broker', name?: string) => void;
@@ -148,43 +160,75 @@ interface AppContextType {
   resolveReport: (reportId: string) => void;
   // Enhanced Safety Reports
   safetyReports: SafetyReport[];
-  submitSafetyReport: (report: Omit<SafetyReport, 'id' | 'createdAt' | 'status' | 'reasonLabel' | 'priority'>) => Promise<{
+  submitSafetyReport: (
+    report: Omit<SafetyReport, 'id' | 'createdAt' | 'status' | 'reasonLabel' | 'priority'>,
+  ) => Promise<{
     success: boolean;
     message: string;
     reportId?: string;
   }>;
-  resolveSafetyReport: (reportId: string, action: 'resolved' | 'dismissed', adminNotes?: string) => Promise<boolean>;
+  resolveSafetyReport: (
+    reportId: string,
+    action: 'resolved' | 'dismissed',
+    adminNotes?: string,
+  ) => Promise<boolean>;
   // Support Tickets System
   supportTickets: SupportTicket[];
   createSupportTicket: (
-    ticket: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
+    ticket: Omit<
+      SupportTicket,
+      | 'id'
+      | 'ticketNumber'
+      | 'createdAt'
+      | 'updatedAt'
+      | 'messages'
+      | 'auditEvents'
+      | 'status'
+      | 'priority'
+    > & {
       priority?: TicketPriority;
       turnstileToken?: string | null;
     },
-    initialMessage?: string
+    initialMessage?: string,
   ) => Promise<SupportTicket>;
   addTicketMessage: (
     ticketId: string,
     message: string,
     isInternal?: boolean,
     senderRole?: 'user' | 'support' | 'admin',
-    guestContext?: { ticketNumber?: string; userEmail?: string; senderName?: string }
+    guestContext?: { ticketNumber?: string; userEmail?: string; senderName?: string },
   ) => Promise<boolean>;
-  updateTicketStatus: (ticketId: string, newStatus: TicketStatus, adminNotes?: string) => Promise<boolean>;
+  updateTicketStatus: (
+    ticketId: string,
+    newStatus: TicketStatus,
+    adminNotes?: string,
+  ) => Promise<boolean>;
   updateTicketPriority: (ticketId: string, newPriority: TicketPriority) => Promise<boolean>;
   assignTicket: (ticketId: string, adminId: string, adminName: string) => Promise<boolean>;
-  updatePropertyStatus: (id: string, status: ListingStatus, options?: { skipBackendSync?: boolean }) => void;
+  updatePropertyStatus: (
+    id: string,
+    status: ListingStatus,
+    options?: { skipBackendSync?: boolean },
+  ) => void;
   addProperty: (
     property: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>,
-    options?: { asDraft?: boolean }
+    options?: { asDraft?: boolean },
   ) => Promise<boolean>;
   connectRequests: ConnectRequest[];
-  submitConnectRequest: (req: Omit<ConnectRequest, 'id' | 'createdAt'>) => Promise<{ success: boolean; error?: string }>;
+  submitConnectRequest: (
+    req: Omit<ConnectRequest, 'id' | 'createdAt'>,
+  ) => Promise<{ success: boolean; error?: string }>;
   isLoadingData: boolean;
+  /** Plain-language message when listings and/or flatmate profiles could not be loaded. */
   dataLoadError: string | null;
+  /** Which public resource failed to load, so screens never present a failed load as an empty marketplace. */
+  dataLoadFailures: MarketplaceLoadFailures;
   retryDataLoad: () => void;
   toast: string | null;
-  showToast: (msg: string) => void;
+  toastVariant: ToastVariant;
+  /** Errors are announced assertively and stay up longer; the variant defaults to 'success'. */
+  showToast: (msg: string, variant?: ToastVariant) => void;
+  dismissToast: () => void;
 }
 
 const defaultFilters: PropertyFilterState = {
@@ -198,6 +242,26 @@ const defaultFilters: PropertyFilterState = {
   genderPreference: 'all',
 };
 
+export interface MarketplaceLoadFailures {
+  properties: boolean;
+  flatmates: boolean;
+}
+
+const NO_LOAD_FAILURES: MarketplaceLoadFailures = { properties: false, flatmates: false };
+
+function describeMarketplaceLoadFailure(failures: MarketplaceLoadFailures): string | null {
+  if (failures.properties && failures.flatmates) {
+    return "Aashvo isn't responding right now, so listings and flatmate profiles are unavailable. Check your connection or try again in a moment.";
+  }
+  if (failures.properties) {
+    return "Aashvo didn't return property listings. Check your connection or try again in a moment.";
+  }
+  if (failures.flatmates) {
+    return "Aashvo didn't return flatmate profiles. Check your connection or try again in a moment.";
+  }
+  return null;
+}
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -205,22 +269,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [flatmates, setFlatmates] = useState<Flatmate[]>([]);
   const [reports, setReports] = useState<ListingReport[]>([]);
   const [connectRequests, setConnectRequests] = useState<ConnectRequest[]>([]);
-  const [isLoadingData, setIsLoadingData] = useState<boolean>(isLiveBackendConfigured);
+  // The public marketplace load always runs on mount, so start in the loading state
+  // rather than flashing an "empty marketplace" frame before the first fetch begins.
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [dataLoadError, setDataLoadError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<PropertyFilterState>(defaultFilters);
-  const [activeTab, setActiveTab] = useState<DiscoveryTab>('flatmates');
+  const [dataLoadFailures, setDataLoadFailures] =
+    useState<MarketplaceLoadFailures>(NO_LOAD_FAILURES);
+  // A shared or reloaded address says which view to start with.
+  const [filters, setFilters] = useState<PropertyFilterState>(() => ({
+    ...defaultFilters,
+    ...bootDiscovery().filters,
+  }));
+  const [activeTab, setActiveTab] = useState<DiscoveryTab>(() => bootDiscovery().tab);
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
   const [selectedFlatmate, setSelectedFlatmate] = useState<Flatmate | null>(null);
   const [isListPropertyOpen, setIsListPropertyOpen] = useState<boolean>(false);
   const [isAdminOpen, setIsAdminOpen] = useState<boolean>(false);
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
-  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot' | 'recovery'>('signin');
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot' | 'recovery'>(
+    'signin',
+  );
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
   const [isRentalTrustOpen, setIsRentalTrustOpen] = useState<boolean>(false);
   const [isConnectOpen, setIsConnectOpen] = useState<boolean>(false);
-  const [connectInitialTab, setConnectInitialTab] = useState<'discover' | 'matches' | 'chat' | 'settings'>('discover');
+  const [connectInitialTab, setConnectInitialTab] = useState<
+    'discover' | 'matches' | 'chat' | 'settings'
+  >('discover');
   const [isMyActivityOpen, setIsMyActivityOpen] = useState<boolean>(false);
-  const [myActivityInitialTab, setMyActivityInitialTab] = useState<'visits' | 'agreements' | 'checklists' | 'verifications'>('visits');
+  const [myActivityInitialTab, setMyActivityInitialTab] = useState<
+    'visits' | 'agreements' | 'checklists' | 'verifications'
+  >('visits');
   const [isCalculatorOpen, setIsCalculatorOpen] = useState<boolean>(false);
   const [isSavedOpen, setIsSavedOpen] = useState<boolean>(false);
   const [comparedPropertyIds, setComparedPropertyIds] = useState<string[]>([]);
@@ -228,13 +306,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isLegalModalOpen, setIsLegalModalOpen] = useState<boolean>(false);
   const [legalModalTab, setLegalModalTab] = useState<'privacy' | 'terms' | 'safety'>('privacy');
   const [toast, setToast] = useState<string | null>(null);
+  const [toastVariant, setToastVariant] = useState<ToastVariant>('success');
+  const [toastSeq, setToastSeq] = useState(0);
 
   // Marketplace Profiles & Onboarding State
   const [marketplaceProfiles, setMarketplaceProfiles] = useState<MarketplaceProfileView[]>([]);
   const [isMyProfileOpen, setIsMyProfileOpen] = useState<boolean>(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(false);
   const [onboardingInitialStep, setOnboardingInitialStep] = useState<number>(1);
-  const [profileCompletion, setProfileCompletion] = useState<ProfileCompletionBreakdown | null>(null);
+  const [profileCompletion, setProfileCompletion] = useState<ProfileCompletionBreakdown | null>(
+    null,
+  );
 
   const activeMarketplaceProfile =
     marketplaceProfiles.find((p) => p.isCurrentActive) || marketplaceProfiles[0] || null;
@@ -259,7 +341,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const switchMarketplaceProfile = async (type: MarketplaceProfileType): Promise<MarketplaceProfileView> => {
+  const switchMarketplaceProfile = async (
+    type: MarketplaceProfileType,
+  ): Promise<MarketplaceProfileView> => {
     const updated = await marketplaceProfileService.switchMarketplaceProfile(type);
     await refreshMarketplaceProfiles();
     return updated;
@@ -301,15 +385,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Support Ticket Handlers
   const createSupportTicket = async (
-    ticketData: Omit<SupportTicket, 'id' | 'ticketNumber' | 'createdAt' | 'updatedAt' | 'messages' | 'auditEvents' | 'status' | 'priority'> & {
+    ticketData: Omit<
+      SupportTicket,
+      | 'id'
+      | 'ticketNumber'
+      | 'createdAt'
+      | 'updatedAt'
+      | 'messages'
+      | 'auditEvents'
+      | 'status'
+      | 'priority'
+    > & {
       priority?: TicketPriority;
       turnstileToken?: string | null;
     },
-    initialMessage?: string
+    initialMessage?: string,
   ): Promise<SupportTicket> => {
     const ticketNumber = generateTicketNumber();
     const now = new Date().toISOString();
-    const priority = ticketData.priority || determineTicketPriority(ticketData.category, ticketData.subject, ticketData.description);
+    const priority =
+      ticketData.priority ||
+      determineTicketPriority(ticketData.category, ticketData.subject, ticketData.description);
 
     const initialThreadMessage = initialMessage
       ? [
@@ -402,13 +498,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
 
         if (backendResult.success && backendResult.ticket) {
-          setSupportTickets(prev => [backendResult.ticket!, ...prev]);
+          setSupportTickets((prev) => [backendResult.ticket!, ...prev]);
           dispatchSupportNotification('ticket_created', {
             ticketNumber: backendResult.ticket.ticketNumber,
             recipientEmail: backendResult.ticket.userEmail,
             subject: backendResult.ticket.subject,
           });
-          showToast(`Support ticket ${backendResult.ticket.ticketNumber} created! Our team will respond shortly.`);
+          showToast(
+            `Support ticket ${backendResult.ticket.ticketNumber} created! Our team will respond shortly.`,
+          );
           return backendResult.ticket;
         }
 
@@ -422,18 +520,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
-      const result = await createSupportTicketInSupabase({ ...ticketData, priority }, initialMessage);
+    if (
+      !apiClient.getAccessToken() &&
+      !import.meta.env.PROD &&
+      isLiveBackendConfigured &&
+      supabase &&
+      !currentUser?.isDemo
+    ) {
+      const result = await createSupportTicketInSupabase(
+        { ...ticketData, priority },
+        initialMessage,
+      );
       if (!result.success || !result.ticket) {
         throw new Error(result.error || 'Support ticket could not be persisted.');
       }
-      setSupportTickets(prev => [result.ticket!, ...prev]);
+      setSupportTickets((prev) => [result.ticket!, ...prev]);
       dispatchSupportNotification('ticket_created', {
         ticketNumber: result.ticket.ticketNumber,
         recipientEmail: result.ticket.userEmail,
         subject: result.ticket.subject,
       });
-      showToast(`Support ticket ${result.ticket.ticketNumber} created! Our team will respond shortly.`);
+      showToast(
+        `Support ticket ${result.ticket.ticketNumber} created! Our team will respond shortly.`,
+      );
       return result.ticket;
     }
 
@@ -441,7 +550,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('Live backend is unavailable. Cannot submit support ticket in production.');
     }
 
-    setSupportTickets(prev => [newTicket, ...prev]);
+    setSupportTickets((prev) => [newTicket, ...prev]);
 
     dispatchSupportNotification('ticket_created', {
       ticketNumber,
@@ -458,16 +567,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     message: string,
     isInternal: boolean = false,
     senderRole: 'user' | 'support' | 'admin' = 'user',
-    guestContext?: { ticketNumber?: string; userEmail?: string; senderName?: string }
+    guestContext?: { ticketNumber?: string; userEmail?: string; senderName?: string },
   ): Promise<boolean> => {
     const now = new Date().toISOString();
-    const senderName = guestContext?.senderName || currentUser?.name || (senderRole === 'admin' ? 'Aashvo Admin' : 'User');
+    const senderName =
+      guestContext?.senderName ||
+      currentUser?.name ||
+      (senderRole === 'admin' ? 'Aashvo Admin' : 'User');
     const senderId = currentUser?.isDemo ? undefined : currentUser?.id;
-    const targetTicket = supportTickets.find(t => t.id === ticketId);
+    const targetTicket = supportTickets.find((t) => t.id === ticketId);
 
     // 1. Authoritative NestJS REST endpoint (authenticated reply or verified guest reply)
-    if (!currentUser?.isDemo && (apiClient.getAccessToken() || (guestContext?.ticketNumber && guestContext?.userEmail))) {
-      const isGuestReply = !apiClient.getAccessToken() && Boolean(guestContext?.ticketNumber && guestContext?.userEmail);
+    if (
+      !currentUser?.isDemo &&
+      (apiClient.getAccessToken() || (guestContext?.ticketNumber && guestContext?.userEmail))
+    ) {
+      const isGuestReply =
+        !apiClient.getAccessToken() &&
+        Boolean(guestContext?.ticketNumber && guestContext?.userEmail);
       const backendRes = isGuestReply
         ? await addGuestTicketReplyInBackend({
             ticketNumber: guestContext!.ticketNumber!,
@@ -478,29 +595,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : await addTicketMessageInBackend(ticketId, message);
 
       if (backendRes.success && backendRes.message) {
-        setSupportTickets(prev =>
-          prev.map(ticket => {
+        setSupportTickets((prev) =>
+          prev.map((ticket) => {
             if (ticket.id !== ticketId) return ticket;
-            const nextStatus = senderRole === 'user' && ticket.status === 'awaiting_user' ? 'in_review' : ticket.status;
+            const nextStatus =
+              senderRole === 'user' && ticket.status === 'awaiting_user'
+                ? 'in_review'
+                : ticket.status;
             return {
               ...ticket,
               status: nextStatus,
               updatedAt: now,
               messages: [...ticket.messages, backendRes.message!],
             };
-          })
+          }),
         );
         showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
         return true;
       }
 
       if (apiClient.getAccessToken() || import.meta.env.PROD) {
-        showToast(`Failed to send reply: ${backendRes.error || 'Please try again.'}`);
+        showToast(`Failed to send reply: ${backendRes.error || 'Please try again.'}`, 'error');
         return false;
       }
     }
 
-    if (!apiClient.getAccessToken() && !import.meta.env.PROD && isLiveBackendConfigured && supabase && !currentUser?.isDemo) {
+    if (
+      !apiClient.getAccessToken() &&
+      !import.meta.env.PROD &&
+      isLiveBackendConfigured &&
+      supabase &&
+      !currentUser?.isDemo
+    ) {
       const res = await addTicketMessageInSupabase({
         ticketId,
         ticketNumber: guestContext?.ticketNumber || targetTicket?.ticketNumber,
@@ -514,14 +640,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       if (!res.success || !res.message) {
-        showToast(`Failed to send reply: ${res.error || 'Please try again.'}`);
+        showToast(`Failed to send reply: ${res.error || 'Please try again.'}`, 'error');
         return false;
       }
 
-      setSupportTickets(prev =>
-        prev.map(ticket => {
+      setSupportTickets((prev) =>
+        prev.map((ticket) => {
           if (ticket.id !== ticketId) return ticket;
-          const nextStatus = senderRole === 'user' && ticket.status === 'awaiting_user' ? 'in_review' : ticket.status;
+          const nextStatus =
+            senderRole === 'user' && ticket.status === 'awaiting_user'
+              ? 'in_review'
+              : ticket.status;
           return {
             ...ticket,
             status: nextStatus,
@@ -531,7 +660,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? [...(ticket.auditEvents || []), res.auditEvent]
               : ticket.auditEvents,
           };
-        })
+        }),
       );
 
       showToast(isInternal ? 'Internal note saved.' : 'Reply sent successfully.');
@@ -539,12 +668,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (import.meta.env.PROD) {
-      showToast('Live backend unavailable. Cannot post reply in production.');
+      showToast('Live backend unavailable. Cannot post reply in production.', 'error');
       return false;
     }
 
-    setSupportTickets(prev =>
-      prev.map(ticket => {
+    setSupportTickets((prev) =>
+      prev.map((ticket) => {
         if (ticket.id !== ticketId) return ticket;
 
         const newMessage = {
@@ -585,7 +714,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           messages: [...ticket.messages, newMessage],
           auditEvents: [...(ticket.auditEvents || []), ...newAudit],
         };
-      })
+      }),
     );
 
     showToast(isInternal ? 'Internal note added to ticket history.' : 'Reply sent successfully.');
@@ -595,22 +724,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateTicketStatus = async (
     ticketId: string,
     newStatus: TicketStatus,
-    adminNotes?: string
+    adminNotes?: string,
   ): Promise<boolean> => {
-    const ticket = supportTickets.find(t => t.id === ticketId);
+    const ticket = supportTickets.find((t) => t.id === ticketId);
     if (!ticket) return false;
 
     // Staff transitions require trusted admin session
     if (newStatus === 'in_review' || newStatus === 'resolved' || newStatus === 'closed') {
       const authCheck = canPerformAdminAction(currentUser, 'update_ticket_status');
       if (!authCheck.allowed) {
-        showToast(`Unauthorized: ${authCheck.reason}`);
+        showToast(`Unauthorized: ${authCheck.reason}`, 'error');
         return false;
       }
     }
 
     if (!canTransitionTicketStatus(ticket.status, newStatus)) {
-      showToast(`Invalid status transition from ${ticket.status.toUpperCase()} to ${newStatus.toUpperCase()}`);
+      showToast(
+        `Invalid status transition from ${ticket.status.toUpperCase()} to ${newStatus.toUpperCase()}`,
+        'error',
+      );
       return false;
     }
 
@@ -621,12 +753,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (apiClient.getAccessToken()) {
       const backendRes = await updateTicketStatusInBackend(ticketId, newStatus);
       if (!backendRes.success) {
-        showToast(`Ticket status update failed: ${backendRes.error || 'Server rejected change'}`);
+        showToast(
+          `Ticket status update failed: ${backendRes.error || 'Server rejected change'}`,
+          'error',
+        );
         return false;
       }
     } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase) {
       if (!adminId) {
-        showToast('Authentication required to update ticket status.');
+        showToast('Authentication required to update ticket status.', 'error');
         return false;
       }
       const res = await updateTicketStatusInSupabase({
@@ -638,16 +773,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notes: adminNotes,
       });
       if (!res.success) {
-        showToast(`Ticket status update failed: ${res.error || 'Server rejected change'}`);
+        showToast(`Ticket status update failed: ${res.error || 'Server rejected change'}`, 'error');
         return false;
       }
     } else if (import.meta.env.PROD) {
-      showToast('Authentication required to update ticket status.');
+      showToast('Authentication required to update ticket status.', 'error');
       return false;
     }
 
-    setSupportTickets(prev =>
-      prev.map(t => {
+    setSupportTickets((prev) =>
+      prev.map((t) => {
         if (t.id !== ticketId) return t;
 
         const auditEvent = {
@@ -670,7 +805,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           resolvedBy: newStatus === 'resolved' ? adminId : t.resolvedBy,
           auditEvents: [...(t.auditEvents || []), auditEvent],
         };
-      })
+      }),
     );
 
     dispatchSupportNotification('status_changed', {
@@ -683,21 +818,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return true;
   };
 
-  const updateTicketPriority = async (ticketId: string, newPriority: TicketPriority): Promise<boolean> => {
+  const updateTicketPriority = async (
+    ticketId: string,
+    newPriority: TicketPriority,
+  ): Promise<boolean> => {
     const authCheck = canPerformAdminAction(currentUser, 'update_ticket_priority');
     if (!authCheck.allowed) {
-      showToast(`Unauthorized: ${authCheck.reason}`);
+      showToast(`Unauthorized: ${authCheck.reason}`, 'error');
       return false;
     }
 
-    const ticket = supportTickets.find(t => t.id === ticketId);
+    const ticket = supportTickets.find((t) => t.id === ticketId);
     if (!ticket) return false;
 
     const now = new Date().toISOString();
     if (apiClient.getAccessToken()) {
-      const backendRes = await updateTicketStatusInBackend(ticketId, undefined, undefined, newPriority);
+      const backendRes = await updateTicketStatusInBackend(
+        ticketId,
+        undefined,
+        undefined,
+        newPriority,
+      );
       if (!backendRes.success) {
-        showToast(`Priority update failed: ${backendRes.error || 'Server rejected change'}`);
+        showToast(
+          `Priority update failed: ${backendRes.error || 'Server rejected change'}`,
+          'error',
+        );
         return false;
       }
     } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
@@ -709,16 +855,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actorName: currentUser.name,
       });
       if (!res.success) {
-        showToast(`Priority update failed: ${res.error || 'Server rejected change'}`);
+        showToast(`Priority update failed: ${res.error || 'Server rejected change'}`, 'error');
         return false;
       }
     } else if (import.meta.env.PROD) {
-      showToast('Authentication required to update ticket priority.');
+      showToast('Authentication required to update ticket priority.', 'error');
       return false;
     }
 
-    setSupportTickets(prev =>
-      prev.map(t => {
+    setSupportTickets((prev) =>
+      prev.map((t) => {
         if (t.id !== ticketId) return t;
         const auditEvent = {
           id: `aud-${Date.now()}`,
@@ -736,27 +882,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           updatedAt: now,
           auditEvents: [...(t.auditEvents || []), auditEvent],
         };
-      })
+      }),
     );
     showToast(`Ticket priority changed to ${newPriority.toUpperCase()}`);
     return true;
   };
 
-  const assignTicket = async (ticketId: string, adminId: string, adminName: string): Promise<boolean> => {
+  const assignTicket = async (
+    ticketId: string,
+    adminId: string,
+    adminName: string,
+  ): Promise<boolean> => {
     const authCheck = canPerformAdminAction(currentUser, 'assign_ticket');
     if (!authCheck.allowed) {
-      showToast(`Unauthorized: ${authCheck.reason}`);
+      showToast(`Unauthorized: ${authCheck.reason}`, 'error');
       return false;
     }
 
-    const ticket = supportTickets.find(t => t.id === ticketId);
+    const ticket = supportTickets.find((t) => t.id === ticketId);
     if (!ticket) return false;
 
     const now = new Date().toISOString();
     if (apiClient.getAccessToken()) {
       const backendRes = await updateTicketStatusInBackend(ticketId, undefined, adminId);
       if (!backendRes.success) {
-        showToast(`Ticket assignment failed: ${backendRes.error || 'Server rejected change'}`);
+        showToast(
+          `Ticket assignment failed: ${backendRes.error || 'Server rejected change'}`,
+          'error',
+        );
         return false;
       }
     } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
@@ -769,16 +922,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         actorName: currentUser.name,
       });
       if (!res.success) {
-        showToast(`Ticket assignment failed: ${res.error || 'Server rejected change'}`);
+        showToast(`Ticket assignment failed: ${res.error || 'Server rejected change'}`, 'error');
         return false;
       }
     } else if (import.meta.env.PROD) {
-      showToast('Authentication required to assign support ticket.');
+      showToast('Authentication required to assign support ticket.', 'error');
       return false;
     }
 
-    setSupportTickets(prev =>
-      prev.map(t => {
+    setSupportTickets((prev) =>
+      prev.map((t) => {
         if (t.id !== ticketId) return t;
         const auditEvent = {
           id: `aud-${Date.now()}`,
@@ -797,7 +950,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           updatedAt: now,
           auditEvents: [...(t.auditEvents || []), auditEvent],
         };
-      })
+      }),
     );
     showToast(`Ticket assigned to ${adminName}`);
     return true;
@@ -805,7 +958,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Safety Reports Handlers
   const submitSafetyReport = async (
-    reportData: Omit<SafetyReport, 'id' | 'createdAt' | 'status' | 'reasonLabel' | 'priority'>
+    reportData: Omit<SafetyReport, 'id' | 'createdAt' | 'status' | 'reasonLabel' | 'priority'>,
   ): Promise<{ success: boolean; message: string; reportId?: string }> => {
     const reporterIdentifier = reportData.reporterId || reportData.reporterEmail || '';
 
@@ -813,7 +966,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isDuplicateReport(safetyReports, reporterIdentifier, reportData.targetId)) {
       return {
         success: false,
-        message: 'A report for this listing/user was already submitted recently. Our moderation team is actively reviewing it.',
+        message:
+          'A report for this listing/user was already submitted recently. Our moderation team is actively reviewing it.',
       };
     }
 
@@ -844,14 +998,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (backendResult.success) {
           const persistedReport = { ...newReport, id: backendResult.reportId || reportId };
-          setSafetyReports(prev => [persistedReport, ...prev]);
+          setSafetyReports((prev) => [persistedReport, ...prev]);
           if (reportData.targetType === 'listing') {
             submitReport(reportData.targetId, reportData.targetTitle, label, reportData.details);
           }
           return {
             success: true,
             reportId: backendResult.reportId || reportId,
-            message: 'Report received and queued for investigation. Thank you for keeping Aashvo safe.',
+            message:
+              'Report received and queued for investigation. Thank you for keeping Aashvo safe.',
           };
         }
       } catch {
@@ -869,19 +1024,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       const persistedReport = { ...newReport, id: result.reportId || reportId };
-      setSafetyReports(prev => [persistedReport, ...prev]);
+      setSafetyReports((prev) => [persistedReport, ...prev]);
       if (reportData.targetType === 'listing') {
         submitReport(reportData.targetId, reportData.targetTitle, label, reportData.details);
       }
-      showToast('Report submitted for confidential safety review. Thank you for protecting Aashvo.');
+      showToast(
+        'Report submitted for confidential safety review. Thank you for protecting Aashvo.',
+      );
       return {
         success: true,
-        message: 'Report received. Our safety team will review this in accordance with community guidelines.',
+        message:
+          'Report received. Our safety team will review this in accordance with community guidelines.',
         reportId: persistedReport.id,
       };
     }
 
-    setSafetyReports(prev => [newReport, ...prev]);
+    setSafetyReports((prev) => [newReport, ...prev]);
 
     // Also maintain legacy reports for backward compatibility
     if (reportData.targetType === 'listing') {
@@ -891,7 +1049,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Report submitted for confidential safety review. Thank you for protecting Aashvo.');
     return {
       success: true,
-      message: 'Report received. Our safety team will review this in accordance with community guidelines.',
+      message:
+        'Report received. Our safety team will review this in accordance with community guidelines.',
       reportId,
     };
   };
@@ -899,11 +1058,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resolveSafetyReport = async (
     reportId: string,
     action: 'resolved' | 'dismissed',
-    adminNotes?: string
+    adminNotes?: string,
   ): Promise<boolean> => {
     const authCheck = canPerformAdminAction(currentUser, 'resolve_safety_report');
     if (!authCheck.allowed) {
-      showToast(`Unauthorized: ${authCheck.reason}`);
+      showToast(`Unauthorized: ${authCheck.reason}`, 'error');
       return false;
     }
 
@@ -915,7 +1074,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         adminNotes,
       });
       if (!backendRes.success) {
-        showToast(`Failed to update report: ${backendRes.error || 'Server rejected update'}`);
+        showToast(
+          `Failed to update report: ${backendRes.error || 'Server rejected update'}`,
+          'error',
+        );
         return false;
       }
     } else if (!import.meta.env.PROD && isLiveBackendConfigured && supabase && currentUser) {
@@ -926,16 +1088,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reviewerId: currentUser.id,
       });
       if (!res.success) {
-        showToast(`Failed to update report: ${res.error || 'Server rejected update'}`);
+        showToast(`Failed to update report: ${res.error || 'Server rejected update'}`, 'error');
         return false;
       }
     } else if (import.meta.env.PROD) {
-      showToast('Authentication required to update safety report.');
+      showToast('Authentication required to update safety report.', 'error');
       return false;
     }
 
-    setSafetyReports(prev =>
-      prev.map(r =>
+    setSafetyReports((prev) =>
+      prev.map((r) =>
         r.id === reportId
           ? {
               ...r,
@@ -944,8 +1106,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               reviewedAt: now,
               reviewedBy: currentUser?.name || 'Staff',
             }
-          : r
-      )
+          : r,
+      ),
     );
 
     showToast(`Report marked as ${action.toUpperCase()}`);
@@ -1008,21 +1170,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loadPublicMarketplaceData = async () => {
     setIsLoadingData(true);
     setDataLoadError(null);
+    setDataLoadFailures(NO_LOAD_FAILURES);
+
+    // A resource counts as loaded only when the REST API or its Supabase fallback
+    // answered successfully. An unreachable backend must never look like an empty marketplace.
+    let propertiesLoaded = false;
+    let flatmatesLoaded = false;
 
     try {
       // 1. Fetch live properties and flatmates from NestJS REST API
       const [propRes, flatmateRes] = await Promise.all([
-        fetchPropertiesFromBackend().catch(() => ({ success: false, properties: [] as Property[] })),
+        fetchPropertiesFromBackend().catch(() => ({
+          success: false,
+          properties: [] as Property[],
+        })),
         fetchFlatmatesFromBackend().catch(() => ({ success: false, flatmates: [] as Flatmate[] })),
       ]);
 
       let loadedProps: Property[] = [];
       if (propRes.success && propRes.properties) {
         loadedProps = propRes.properties;
+        propertiesLoaded = true;
       } else if (isLiveBackendConfigured && supabase) {
-        const fallback = await fetchPropertiesFromSupabase().catch(() => ({ success: false, properties: [] as Property[] }));
+        const fallback = await fetchPropertiesFromSupabase().catch(() => ({
+          success: false,
+          properties: [] as Property[],
+        }));
         if (fallback.success && fallback.properties) {
           loadedProps = fallback.properties;
+          propertiesLoaded = true;
         }
       }
 
@@ -1031,8 +1207,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           const myPropsRes = await fetchMyPropertiesFromBackend();
           if (myPropsRes.success && myPropsRes.properties && myPropsRes.properties.length > 0) {
-            const existingIds = new Set(loadedProps.map(p => p.id));
-            const myNewProps = myPropsRes.properties.filter(p => !existingIds.has(p.id));
+            const existingIds = new Set(loadedProps.map((p) => p.id));
+            const myNewProps = myPropsRes.properties.filter((p) => !existingIds.has(p.id));
             loadedProps = [...myNewProps, ...loadedProps];
           }
         } catch {
@@ -1040,19 +1216,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      setProperties(loadedProps);
+      if (propertiesLoaded) {
+        setProperties(loadedProps);
+      } else if (loadedProps.length > 0) {
+        // Public listings failed but the signed-in owner's listings arrived:
+        // keep whatever was already on screen and add the owner's listings to it.
+        const ownedProps = loadedProps;
+        setProperties((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          return [...ownedProps.filter((p) => !existingIds.has(p.id)), ...prev];
+        });
+      }
 
       if (flatmateRes.success && flatmateRes.flatmates) {
         setFlatmates(flatmateRes.flatmates);
+        flatmatesLoaded = true;
       } else if (isLiveBackendConfigured && supabase) {
-        const fallbackFlat = await fetchFlatmatesFromSupabase().catch(() => ({ success: false, flatmates: [] as Flatmate[] }));
+        const fallbackFlat = await fetchFlatmatesFromSupabase().catch(() => ({
+          success: false,
+          flatmates: [] as Flatmate[],
+        }));
         if (fallbackFlat.success && fallbackFlat.flatmates) {
           setFlatmates(fallbackFlat.flatmates);
+          flatmatesLoaded = true;
         }
       }
-    } catch (err) {
-      setDataLoadError(err instanceof Error ? err.message : 'Unable to connect to marketplace services.');
+    } catch {
+      // Unexpected failure: anything not confirmed as loaded is reported below.
     } finally {
+      // Partial success stays usable: only the resource that failed (backend AND fallback) is flagged.
+      const failures: MarketplaceLoadFailures = {
+        properties: !propertiesLoaded,
+        flatmates: !flatmatesLoaded,
+      };
+      setDataLoadFailures(failures);
+      setDataLoadError(describeMarketplaceLoadFailure(failures));
       setIsLoadingData(false);
     }
   };
@@ -1069,15 +1267,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Hydrate authenticated user session from backend on mount/refresh
   useEffect(() => {
     if (apiClient.getAccessToken()) {
-      apiClient.get<{
-        id: string;
-        email: string;
-        fullName?: string;
-        role?: string;
-        emailVerified?: boolean;
-        phoneVerified?: boolean;
-        accountStatus?: string;
-      }>('/profiles/me')
+      apiClient
+        .get<{
+          id: string;
+          email: string;
+          fullName?: string;
+          role?: string;
+          emailVerified?: boolean;
+          phoneVerified?: boolean;
+          accountStatus?: string;
+        }>('/profiles/me')
         .then((profile) => {
           if (profile && profile.id) {
             const restoredUser: User = {
@@ -1149,17 +1348,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (reportsRes.success) setSafetyReports(reportsRes.reports || []);
             if (adminPropsRes.success) setProperties(adminPropsRes.properties || []);
           })
-          .catch(err => {
+          .catch((err) => {
             console.warn('[Supabase Admin Hydration Notice]', err);
           });
         return;
       }
 
       fetchSupportTicketsFromSupabase(currentUser.email, currentUser.id)
-        .then(res => {
+        .then((res) => {
           if (res.success) setSupportTickets(res.tickets || []);
         })
-        .catch(err => {
+        .catch((err) => {
           console.warn('[Supabase Support Hydration Notice]', err);
         });
     }
@@ -1167,16 +1366,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Check for URL OAuth callbacks/errors and password recovery hashes on mount
   useEffect(() => {
-    const oauthError = parseOAuthErrorFromUrl(window.location.search) || parseOAuthErrorFromUrl(window.location.hash);
+    const oauthError =
+      parseOAuthErrorFromUrl(window.location.search) ||
+      parseOAuthErrorFromUrl(window.location.hash);
     if (oauthError.hasError) {
-      showToast(oauthError.errorDescription || 'Authentication was cancelled or failed.');
-      window.history.replaceState({}, document.title, window.location.pathname);
+      showToast(oauthError.errorDescription || 'Authentication was cancelled or failed.', 'error');
+      replaceAddress(window.location.pathname);
     }
 
     if (window.location.hash.includes('type=recovery')) {
       setAuthModalMode('recovery');
       setIsAuthOpen(true);
-      showToast('Password recovery token detected. Please set your new password.');
+      showToast('Password recovery token detected. Please set your new password.', 'info');
     }
   }, []);
 
@@ -1184,20 +1385,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!isLiveBackendConfigured || !supabase) return;
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        const user = await ensureUserProfileExists(session.user);
-        setCurrentUser(user);
-      }
-    }).catch(err => {
-      console.warn('[Supabase Session Check Notice]', err);
-    });
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session } }) => {
+        if (session?.user) {
+          const user = await ensureUserProfileExists(session.user);
+          setCurrentUser(user);
+        }
+      })
+      .catch((err) => {
+        console.warn('[Supabase Session Check Notice]', err);
+      });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
         setAuthModalMode('recovery');
         setIsAuthOpen(true);
-        showToast('Password recovery link confirmed. Please enter your new password.');
+        showToast('Password recovery link confirmed. Please enter your new password.', 'info');
       } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
         localStorage.removeItem('aashvo_current_user');
@@ -1212,12 +1418,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const showToast = (msg: string) => {
+  // The effect owns the timer, so it is cleared on unmount and restarted by every new
+  // toast (the counter restarts it even when the same message is shown again).
+  // Errors stay longer: they have to be read and acted on.
+  useEffect(() => {
+    if (toast === null) return;
+    const timer = setTimeout(() => setToast(null), toastVariant === 'error' ? 7000 : 4000);
+    return () => clearTimeout(timer);
+  }, [toast, toastVariant, toastSeq]);
+
+  const showToast = (msg: string, variant: ToastVariant = 'success') => {
     setToast(msg);
-    setTimeout(() => {
-      setToast(null);
-    }, 4000);
+    setToastVariant(variant);
+    setToastSeq((n) => n + 1);
   };
+
+  const dismissToast = () => setToast(null);
 
   const resetFilters = () => {
     setFilters(defaultFilters);
@@ -1250,19 +1466,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: new Date().toISOString(),
       status: 'pending',
     };
-    setReports(prev => [newReport, ...prev]);
+    setReports((prev) => [newReport, ...prev]);
     showToast('Report submitted for editorial review. Thank you for keeping Aashvo safe.');
   };
 
   const resolveReport = (reportId: string) => {
     const authCheck = canPerformAdminAction(currentUser, 'resolve_report');
     if (!authCheck.allowed) {
-      showToast(`Unauthorized: ${authCheck.reason}`);
+      showToast(`Unauthorized: ${authCheck.reason}`, 'error');
       return;
     }
 
-    setReports(prev =>
-      prev.map(r => (r.id === reportId ? { ...r, status: 'resolved' as const } : r))
+    setReports((prev) =>
+      prev.map((r) => (r.id === reportId ? { ...r, status: 'resolved' as const } : r)),
     );
     showToast('Report marked as resolved by safety team.');
   };
@@ -1274,15 +1490,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const authCheck = canPerformAdminAction(currentUser, 'update_property_status');
     if (!authCheck.allowed) {
-      showToast(`Unauthorized: ${authCheck.reason}`);
+      showToast(`Unauthorized: ${authCheck.reason}`, 'error');
       return;
     }
 
-    const previousProperty = properties.find(p => p.id === id);
+    const previousProperty = properties.find((p) => p.id === id);
     const previousStatus = previousProperty?.status;
 
-    setProperties(prev =>
-      prev.map(p => (p.id === id ? { ...p, status, lastVerifiedDate: new Date().toISOString() } : p))
+    setProperties((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, status, lastVerifiedDate: new Date().toISOString() } : p,
+      ),
     );
 
     if (options?.skipBackendSync) {
@@ -1295,63 +1513,91 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         : updatePropertyInBackend(id, { status });
 
     syncPromise
-      .then(res => {
+      .then((res) => {
         if (res.success) {
           showToast(`Listing status updated to ${status.toUpperCase()}`);
         } else {
           if (previousStatus) {
-            setProperties(prev =>
-              prev.map(p => (p.id === id ? { ...p, status: previousStatus } : p))
+            setProperties((prev) =>
+              prev.map((p) => (p.id === id ? { ...p, status: previousStatus } : p)),
             );
           }
-          showToast(`Status update failed: ${res.error || 'Server authorization rejected change'}`);
-        }
-      })
-      .catch(err => {
-        if (previousStatus) {
-          setProperties(prev =>
-            prev.map(p => (p.id === id ? { ...p, status: previousStatus } : p))
+          showToast(
+            `Status update failed: ${res.error || 'Server authorization rejected change'}`,
+            'error',
           );
         }
-        showToast(err instanceof Error ? err.message : 'Network error updating listing status.');
+      })
+      .catch((err) => {
+        if (previousStatus) {
+          setProperties((prev) =>
+            prev.map((p) => (p.id === id ? { ...p, status: previousStatus } : p)),
+          );
+        }
+        showToast(
+          err instanceof Error ? err.message : 'Network error updating listing status.',
+          'error',
+        );
       });
   };
 
   const addProperty = async (
     newPropData: Omit<Property, 'id' | 'status' | 'lastVerifiedDate'>,
-    options?: { asDraft?: boolean }
+    options?: { asDraft?: boolean },
   ): Promise<boolean> => {
     if (!currentUser) {
-      showToast('Please sign in with a verified account to publish a listing.');
+      showToast('Please sign in with a verified account to publish a listing.', 'error');
       return false;
     }
 
     try {
       const res = await createPropertyInBackend(newPropData, options);
       if (res.success && res.property) {
-        setProperties(prev => [res.property!, ...prev]);
+        setProperties((prev) => [res.property!, ...prev]);
         setIsListPropertyOpen(false);
         const isDraft = options?.asDraft || res.property.status === 'paused';
-        showToast(isDraft ? 'Listing saved as draft.' : 'Property submitted to moderation queue for verification.');
+        showToast(
+          isDraft
+            ? 'Listing saved as draft.'
+            : 'Property submitted to moderation queue for verification.',
+        );
         return true;
       }
 
-      const errorMessage = res.errors?.join(' ') || 'Listing submission failed. Please verify all required fields.';
-      showToast(errorMessage);
+      const errorMessage =
+        res.errors?.join(' ') || 'Listing submission failed. Please verify all required fields.';
+      showToast(errorMessage, 'error');
       return false;
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Property creation failed.';
-      showToast(errorMessage);
+      showToast(errorMessage, 'error');
       return false;
     }
   };
 
   const submitConnectRequest = async (
-    reqData: Omit<ConnectRequest, 'id' | 'createdAt'>
+    reqData: Omit<ConnectRequest, 'id' | 'createdAt'>,
   ): Promise<{ success: boolean; error?: string }> => {
     if (!currentUser) {
       const error = 'Please sign in before sending an inquiry.';
-      showToast(error);
+      showToast(error, 'error');
+      return { success: false, error };
+    }
+
+    // Owners act on these contact details, so an inquiry is never sent with invented ones.
+    // 'user@example.com' is the old placeholder a caller may still pass: it counts as missing.
+    const realContact = (value?: string | null): string => {
+      const trimmed = (value || '').trim();
+      return trimmed.toLowerCase() === 'user@example.com' ? '' : trimmed;
+    };
+    const senderPhone = realContact(reqData.senderPhone) || realContact(currentUser.phone);
+    const senderEmail = realContact(reqData.senderEmail) || realContact(currentUser.email);
+    const missing = [!senderPhone && 'phone number', !senderEmail && 'email address']
+      .filter(Boolean)
+      .join(' and ');
+    if (missing) {
+      const error = `Please add your ${missing} in your profile before sending an inquiry.`;
+      showToast(error, 'error');
       return { success: false, error };
     }
 
@@ -1361,15 +1607,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetId: reqData.targetId,
         targetType: isFlatmate ? 'flatmate' : 'property',
         senderName: reqData.senderName || currentUser.name || 'User',
-        senderPhone: reqData.senderPhone || currentUser.phone || '+919876543210',
-        senderEmail: reqData.senderEmail || currentUser.email || 'user@example.com',
+        senderPhone,
+        senderEmail,
         message: reqData.message,
         moveInDate: reqData.moveInDate,
       });
 
       if (!res.success) {
         const error = res.error || 'Failed to dispatch inquiry.';
-        showToast(`Inquiry dispatch failed: ${error}`);
+        showToast(`Inquiry dispatch failed: ${error}`, 'error');
         return { success: false, error };
       }
 
@@ -1379,15 +1625,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: res.inquiry?.createdAt || new Date().toISOString(),
       };
 
-      setConnectRequests(prev => [newReq, ...prev]);
-      showToast(isFlatmate ? 'Direct connection request dispatched to flatmate!' : 'Direct inquiry dispatched to host!');
+      setConnectRequests((prev) => [newReq, ...prev]);
+      showToast(
+        isFlatmate
+          ? 'Direct connection request dispatched to flatmate!'
+          : 'Direct inquiry dispatched to host!',
+      );
       return { success: true };
     } catch (err: unknown) {
       const error = err instanceof Error ? err.message : 'Inquiry dispatch failed.';
-      showToast(error);
+      showToast(error, 'error');
       return { success: false, error };
     }
   };
+
+  const routeLookupApi = useRouteLookup({
+    properties,
+    flatmates,
+    isLoadingData,
+    userId: currentUser?.id ?? null,
+    selectedProperty,
+    selectedFlatmate,
+    setSelectedProperty,
+    setSelectedFlatmate,
+  });
 
   return (
     <AppContext.Provider
@@ -1403,6 +1664,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSelectedProperty,
         selectedFlatmate,
         setSelectedFlatmate,
+        ...routeLookupApi,
         isListPropertyOpen,
         setIsListPropertyOpen,
         isAdminOpen,
@@ -1445,7 +1707,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               return prev.filter((id) => id !== propertyId);
             }
             if (prev.length >= 3) {
-              showToast('You can compare up to 3 listings side by side.');
+              showToast('You can compare up to 3 listings side by side.', 'info');
               return prev;
             }
             showToast('Added listing to side-by-side comparison.');
@@ -1499,9 +1761,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         submitConnectRequest,
         isLoadingData,
         dataLoadError,
+        dataLoadFailures,
         retryDataLoad,
         toast,
+        toastVariant,
         showToast,
+        dismissToast,
       }}
     >
       {children}

@@ -165,7 +165,10 @@ class AashvoTensorPassController {
 
   getClient(): AiConnect {
     if (!this.aiConnect) {
-      this.aiConnect = new AiConnect();
+      // The sign-in always returns to the site's root, as it did when the app had a single
+      // address. Left unset, the SDK would send the provider the current page address,
+      // which now may be a listing's page or carry the visitor's search in its query.
+      this.aiConnect = new AiConnect({ signInCallback: '/' });
     }
     return this.aiConnect;
   }

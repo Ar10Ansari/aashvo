@@ -33,7 +33,7 @@
 | **Authentication** | Google Identity Services (GIS), Asymmetric RS256 JWT, Argon2id, Refresh Token Rotation |
 | **Storage & Media** | Unified Storage Abstraction: Cloudflare R2 (Public assets) & AWS S3 Mumbai (Encrypted KYC vault) |
 | **Hosting & CI/CD** | Vercel (Frontend CDN), Render (Backend Compute), GitHub Actions (API CI) |
-| **Testing** | Vitest & Testing Library (Frontend, 293 tests), Jest & Supertest (Backend, 182 tests) |
+| **Testing** | Vitest & Testing Library (frontend), Jest & Supertest (backend), Playwright (E2E), Pytest (AI service) |
 
 ---
 
@@ -47,16 +47,19 @@ AASHVO Monorepo
 │   ├── components/       # Accessible UI components (Auth, Connect, Discovery, Rental, etc.)
 │   ├── context/          # Application context & global state management
 │   ├── services/         # Strongly-typed API client & feature services
-│   ├── test/             # 27 Vitest test suites (293 automated tests)
+│   ├── test/             # Vitest + Testing Library suites
 │   ├── types/            # Frontend domain TypeScript definitions
 │   └── utils/            # Formatting and calculation helpers
 ├── apps/
-│   └── api/              # NestJS 11 Modular Monolith REST API (/api/v1)
-│       ├── prisma/       # Prisma schema (24 models) and SQL migrations
-│       ├── src/          # 15 domain modules, guards, decorators, and interceptors
-│       └── test/         # 16 Jest integration test suites (182 automated tests)
+│   ├── api/              # NestJS 11 Modular Monolith REST API (/api/v1)
+│   │   ├── prisma/       # Prisma schema (41 models) and SQL migrations
+│   │   ├── src/          # 22 domain modules, guards, decorators, and interceptors
+│   │   └── test/         # Jest unit suites + PostgreSQL integration suites
+│   └── ai/               # FastAPI AI microservice (Gemini RAG, LangGraph copilot, evals)
 ├── packages/
 │   └── contracts/        # Shared TypeScript interfaces, canonical enums & OpenAPI 3.x
+├── e2e/                  # Playwright browser end-to-end specs
+├── scripts/              # Release gate script
 ├── public/               # Static assets, robots.txt, sitemap.xml, llms.txt, favicon.svg
 ├── supabase/             # Immutable migration archive & disaster recovery reference
 └── docs/                 # Categorized engineering specifications & runbooks
@@ -67,8 +70,7 @@ AASHVO Monorepo
     ├── security/         # Cryptographic review and RLS policies
     ├── development/      # Monorepo setup and dependency hygiene
     ├── deployment/       # Staging and production deployment runbooks
-    ├── testing/          # QA reports and accessibility reviews
-    └── archive/          # Historical sprint reports and audits
+    └── testing/          # QA reports and accessibility reviews
 ```
 
 ---
@@ -154,13 +156,14 @@ React 18 UI ──▶ NestJS Core API (/api/v1/ai/*) ──▶ FastAPI AI Micros
 
 ## 🧪 Testing & Verification Commands
 
-AASHVO enforces strict test automation across the workspace with **438 automated tests** passing at a **100% pass rate**:
+Automated tests cover the frontend, the API, and the AI service:
 
 ```bash
-# 1. Run Frontend Tests (Vitest — 25 suites, 275 tests)
+# 1. Run Frontend Tests (Vitest)
 npm test
 
-# 2. Run Backend Integration Tests (Jest — 14 suites, 163 tests)
+# 2. Run Backend Tests (Jest). The *.postgres.integration suites need PostgreSQL 16
+#    listening on 127.0.0.1:5433 — start it with: docker compose -f apps/api/docker-compose.yml up -d
 npm run api:test
 
 # 3. Static Type Checking (Zero Errors)

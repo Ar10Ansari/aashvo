@@ -15,7 +15,7 @@ test.describe('AASHVO Platform Browser Workflows (E2E)', () => {
       await expect(page.locator('button:has-text("Explore")').first()).toBeVisible();
       await expect(page.locator('button:has-text("Connect")').first()).toBeVisible();
       await expect(page.locator('button:has-text("Saved")').first()).toBeVisible();
-      await expect(page.locator('button:has-text("Get started")').first()).toBeVisible();
+      await expect(page.locator('button:has-text("List your place")').first()).toBeVisible();
     }
 
     // 3. Verify our founders section
@@ -86,9 +86,9 @@ test.describe('AASHVO Platform Browser Workflows (E2E)', () => {
     }
   });
 
-  test('Workflow 5: Get started button opens List Property Modal with Draft button', async ({ page, isMobile }) => {
+  test('Workflow 5: List your place button opens List Property Modal with Draft button', async ({ page, isMobile }) => {
     if (!isMobile) {
-      const getStartedBtn = page.locator('button:has-text("Get started")').first();
+      const getStartedBtn = page.locator('button:has-text("List your place")').first();
       await getStartedBtn.click();
 
       const modal = page.locator('[role="dialog"]');

@@ -8,15 +8,11 @@ export interface ImageTransformOptions {
 
 const DEFAULT_CDN_HOSTS = ['assets.aashvo.in', 'cdn.staging.aashvo.in'];
 
-function getRuntimeEnv(key: string): string | undefined {
-  if (typeof import.meta !== 'undefined' && import.meta.env) {
-    return import.meta.env[key];
-  }
-  return undefined;
-}
-
+// Each variable is read by its full static name. A dynamic lookup
+// (`import.meta.env[key]`) makes Vite inline the whole env object into the
+// public bundle, including build metadata that should not ship.
 function getAllowedCdnHosts(): Set<string> {
-  const configured = getRuntimeEnv('VITE_CDN_IMAGE_ALLOWED_HOSTS');
+  const configured: string | undefined = import.meta.env.VITE_CDN_IMAGE_ALLOWED_HOSTS;
   if (!configured) {
     return new Set(DEFAULT_CDN_HOSTS);
   }
@@ -28,7 +24,7 @@ function getAllowedCdnHosts(): Set<string> {
 }
 
 export function isCdnImageTransformsEnabled(): boolean {
-  return getRuntimeEnv('VITE_CDN_IMAGE_TRANSFORMS_ENABLED') === 'true';
+  return import.meta.env.VITE_CDN_IMAGE_TRANSFORMS_ENABLED === 'true';
 }
 
 export function isSafeRenderableImageUrl(rawUrl: string | undefined | null): boolean {

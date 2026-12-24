@@ -17,8 +17,7 @@ docs/
 ├── security/       # Threat models, OAuth/GIS reviews, RLS policies, audit logs
 ├── development/    # Environment setup, monorepo maintenance, dependency hygiene
 ├── deployment/     # Production/staging runbooks, rollback plans, SEO launch checklists
-├── testing/        # QA reports, E2E acceptance suites, performance & accessibility
-└── archive/        # Historical sprint reports, superseded audits, and preflight logs
+└── testing/        # QA reports, E2E acceptance suites, performance & accessibility
 ```
 
 ---
@@ -113,6 +112,8 @@ docs/
 | [`FINAL_DEPLOYMENT_VERIFICATION.md`](./deployment/FINAL_DEPLOYMENT_VERIFICATION.md) | Production deployment verification checklist. |
 | [`FINAL_ROLLBACK_INSTRUCTIONS.md`](./deployment/FINAL_ROLLBACK_INSTRUCTIONS.md) | Emergency rollback procedures across Vercel, Render, and PostgreSQL. |
 | [`LEGACY_SUPABASE_STATUS.md`](./deployment/LEGACY_SUPABASE_STATUS.md) | Status and isolation boundaries for legacy Supabase assets. |
+| [`OWNER_ACTIONS_REQUIRED.md`](./deployment/OWNER_ACTIONS_REQUIRED.md) | Owner-only console actions needed to bring up staging and production services. |
+| [`PRODUCTION_LAUNCH_CHECKLIST.md`](./deployment/PRODUCTION_LAUNCH_CHECKLIST.md) | Go-live checklist for the production launch. |
 
 ---
 
@@ -129,9 +130,14 @@ docs/
 
 ---
 
-## 9. Historical Archive (`docs/archive/`)
+## 9. Historical Reports (git history)
 
-The [`docs/archive/`](./archive/) folder contains historical sprint planning documents, superseded release audits, pre-launch checklists, and point-in-time test reports preserved for institutional knowledge and audit compliance.
+Historical sprint plans, superseded release audits, and point-in-time test reports (formerly `docs/archive/` and `docs/audits/`) are no longer kept in the working tree. They remain available in git history:
+
+```bash
+git log --diff-filter=D --name-only -- docs/archive docs/audits   # find the commit that removed them
+git show <commit>^:docs/archive/<FILE>.md                         # read a specific report
+```
 
 ---
 

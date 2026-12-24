@@ -1,0 +1,241 @@
+# Aashvo: full reference for AI assistants
+
+> Aashvo is a rental and flatmate marketplace for India. It helps students and working professionals find compatible flatmates, rooms inside resident family homes (Family Stays), and flats listed directly by owners, with itemized costs and zero brokerage on direct-owner listings.
+
+- Website: https://aashvo.vercel.app/
+- Tagline: "Find your place. Find your people."
+- Support email: support@aashvo.com or support@aashvo.in
+- Short index of this site for AI assistants: https://aashvo.vercel.app/llms.txt
+
+Everything below is taken from Aashvo's own FAQ and product documentation. Listings change over time, so this file gives no rents, deposits or availability for any specific home. For current listings, send people to the website.
+
+## What Aashvo is
+
+Aashvo is an online marketplace for shared living and rentals in India. It is built for college students, interns and young working professionals who are moving to a new city.
+
+Aashvo connects renters, flatmates, resident host families and property owners directly. It does not operate escrow booking deposits.
+
+Anyone can browse listings and flatmate profiles without an account. An account with a verified email and phone number is needed to send an inquiry or publish a listing.
+
+Aashvo was founded by Abdul Rehman Ansari (Co-founder and Chief Technology Officer) and Tushar Jaisawl (Co-founder and Head of Marketing).
+
+## The three categories
+
+The site navigation has three categories.
+
+### 1. Flatmates & Rooms
+
+People looking for someone to share a flat with. Each flatmate profile is marked in one of two ways:
+
+- "Has a Room": the person already lives in a flat and wants a flatmate for a vacant bedroom.
+- "Seeking a Room": the person wants to join an existing flat, or team up with others to rent a new flat together.
+
+Profiles show lifestyle details such as food habits, sleep routine, cleanliness, pet friendliness and budget ceiling, so people can judge compatibility before they talk. Flatmate matching includes adult age verification (18+).
+
+### 2. Family Stays
+
+A Family Stay is a room inside the primary home of a resident family that lives on the premises full-time.
+
+- Who cannot list here: non-resident landlords, commercial brokers, PG agencies and commercial boarding houses.
+- Meals: each host declares one of three arrangements. (1) Meals included in rent, where the monthly rent already covers daily food. (2) Optional extra, where a separate monthly food fee is stated. (3) No meals, self-catering.
+- Before deciding, a guest can schedule a home visit and discuss meal schedules, dietary preferences (for example a pure vegetarian kitchen) and house guidelines with the family.
+
+### 3. Entire Flats
+
+Flats and rooms listed directly by property owners.
+
+- Direct owners list free, with ₹0 brokerage.
+- Brokers and commercial managers must disclose their upfront service charge before their listing can be published.
+- Monthly rent, security deposit, society maintenance and the electricity meter rate are itemized on the listing.
+
+## How flatmate matching works
+
+Aashvo matches flatmates on lifestyle compatibility, not only on rent and location. The lifestyle details compared include food habits (Vegetarian, Non-Vegetarian, Eggetarian, Vegan), sleep schedule (Early Bird or Night Owl), cleanliness expectations, pet friendliness and budget ceiling.
+
+The matching feature is called Aashvo Connect. It shows a compatibility score from 0 to 100 for each candidate, using seven dimensions. The score is deterministic: it is calculated by fixed rules from what both people entered in their profiles and from the viewer's own priority weights. There is no randomness, so the same inputs always give the same score.
+
+| Dimension | Default weight |
+| :--- | :--- |
+| Budget overlap | 20% |
+| Location and neighbourhood proximity | 20% |
+| Cleanliness and living habits | 20% |
+| Food and dietary alignment | 15% |
+| Sleep routine | 10% |
+| Move-in date and flexibility | 10% |
+| Shared hobbies and interests | 5% |
+
+How it works in practice:
+
+1. Set your intention. You can choose one or more of three: you have a room and need a flatmate, you need a room, or you want to team up with others and rent a whole flat together.
+2. Adjust what matters to you. Members can change the weight of each dimension. The weights are always rescaled to total 100%, and the defaults can be restored at any time.
+3. Review candidates. You can filter by locality, budget range, room type, target move-in date, diet, sleep schedule and cleanliness, and sort by best compatibility score or by budget.
+4. Read why you match. Each "Why You Match" explanation is built only from concrete profile attributes, such as a shared locality, an overlapping budget range, the same diet or a small gap between move-in dates.
+5. Match by mutual consent. A match is created only when both people have marked each other as interested. Messaging opens only after that mutual match.
+
+Other things to know about Aashvo Connect:
+
+- It is for finding flatmates and co-living only. It is not a dating service, and romantic solicitations are prohibited.
+- It is optional. You can send a direct inquiry about any room or flat without matching with anyone first.
+- You can block a person (this ends the match and hides them from your discovery), report a person to moderation, or pause your own profile from discovery while keeping existing conversations.
+
+To contact someone from the flatmate listings directly, open their profile card and choose "Send Inquiry". Direct contact requires an account with a verified email and phone number.
+
+## Costs and the zero-brokerage policy
+
+Direct property owners list on Aashvo free of charge, with ₹0 brokerage.
+
+- Brokers and commercial managers are allowed to list, but they must disclose their upfront service charge before the listing can be published.
+- Every listing must itemize four costs before it is published: monthly rent, security deposit, society maintenance and the electricity meter rate.
+- Charging a fee that is not shown on the listing is grounds for permanent delisting.
+- In a Family Stay, the host states whether meals are included in the rent, offered for a separate monthly fee, or not offered.
+- Aashvo includes a Rent Split Calculator that lets flatmates model equal, custom or percentage splits of rent, utilities and the security deposit. It is a calculator only: it does not take payments or hold money.
+
+## Safety and the zero-advance-payment rule
+
+Never pay anything before you have visited the home in person. That covers token money, booking amounts and security deposits, and it applies until you have met the flatmate or resident family face to face. Aashvo does not operate escrow booking deposits.
+
+Aashvo's four safety guidelines:
+
+1. Zero advance payments before physical inspection. Visit the home and meet the people first.
+2. Beware of UPI and QR code scams. Fraudsters often pose as military personnel or distant owners and ask you to scan a QR code to "receive an advance" or pay a "society gate pass". Scanning a QR code only sends money out of your bank account.
+3. Never share passwords, OTPs or banking PINs. Aashvo representatives will never ask for your password, email OTP, SMS code or UPI PIN.
+4. Expect address masking. Exact door numbers are hidden on public listings, and a genuine host gives directions once an inquiry is accepted.
+
+If a host asks for money before you have met: decline, and use the "Report Listing" button on the listing. Urgent safety and fraud reports are prioritized for review.
+
+## Privacy masking
+
+Exact door numbers, flat numbers and precise GPS coordinates are hidden on public listings. This prevents unsolicited visits and protects hosts and flatmates.
+
+- What everyone can see: the neighbourhood and verified landmarks.
+- What stays masked: door and flat numbers, exact coordinates and phone numbers.
+- When it is revealed: after an inquiry is accepted, the host shares directions to the home.
+- When a host creates a listing, "Use Current Location" reads the device GPS to set a starting point. The host can then edit the city, locality and landmark, or skip GPS and enter the location manually.
+
+## Verification and listing freshness
+
+- Phone verification is required before sending an inquiry or publishing a listing. It discourages spam inquiries, bots and fraudulent listings.
+- Hosts must reconfirm availability every 14 days. A listing that is not reconfirmed moves from "Active" to "Pending Review" and is ranked lower in search results.
+- Badges such as "Active Today" or "Confirmed Yesterday" show when the host or current flatmate last confirmed that the listing is available.
+
+## Where Aashvo works
+
+Aashvo is a nationwide platform for India. Its FAQ names Delhi NCR, Bengaluru, Mumbai, Pune, Hyderabad and university hubs as places where hosts and flatmates can list and discover homes.
+
+The locality search on the site currently lists these localities:
+
+- Gurugram: DLF Phase 4, DLF Phase 2, Sector 54 (Golf Course Road), Sector 43
+- Delhi: Hauz Khas, Saket, Malviya Nagar
+- Bengaluru: Koramangala, Indiranagar
+- Mumbai: Bandra West
+- Pune: Viman Nagar
+
+A city being supported does not mean homes are listed there today. Check the website for what is currently available.
+
+## Frequently asked questions
+
+These are the 20 questions in Aashvo's FAQ. Each answer starts with the direct answer.
+
+### Account & Login
+
+#### 1. How do I create an account or sign in to Aashvo?
+
+You can sign up with Google in one click, or register with your email address and a secure password. If you register with email and password, a verification link is sent to your inbox to activate the account.
+
+#### 2. Can I browse rooms and flatmate profiles without logging in?
+
+Yes. Browsing flatmates, Family Stays and entire flats is unrestricted. You are asked to sign in only when you start a direct contact inquiry or publish a listing.
+
+#### 3. I forgot my password or cannot access my registered email. What should I do?
+
+Use the "Forgot Password" link in the sign-in window to receive a password reset email. If you have lost access to your registered email address, open a support ticket, which does not require signing in, and include your earlier registration details.
+
+### Finding Flatmates
+
+#### 4. How does Aashvo match flatmates and roommates?
+
+Aashvo matches flatmates on lifestyle compatibility: food habits (Vegetarian, Non-Vegetarian, Eggetarian, Vegan), sleep schedule (Early Bird or Night Owl), cleanliness expectations, pet friendliness and budget ceiling. See "How flatmate matching works" above for the full scoring model.
+
+#### 5. What is the difference between "Has a Room" and "Seeking a Room"?
+
+"Has a Room" means the person already lives in a flat and is looking for a flatmate for a vacant bedroom. "Seeking a Room" means the person wants to join an existing flat, or team up with others to rent a new flat together.
+
+#### 6. How can I connect with someone whose flatmate profile I like?
+
+Open their profile card and click "Send Inquiry". To protect community safety, direct contact requires an active account with a verified email and phone number.
+
+### Rooms & Listings
+
+#### 7. Are listing prices on Aashvo guaranteed to have zero hidden charges?
+
+Yes. Aashvo requires monthly rent, security deposit, society maintenance and electricity meter rates to be itemized before a listing is published. Imposing unlisted fees is grounds for permanent delisting.
+
+#### 8. Do direct property owners pay any brokerage or listing fees?
+
+No. Direct property owners list free, with ₹0 brokerage. Commercial managers and brokers must explicitly disclose their upfront service charge before their listing can be published.
+
+#### 9. How often must listings be reconfirmed for freshness?
+
+Every 14 days. Hosts must reconfirm that the property is still available. Listings that are not reconfirmed move from "Active" to "Pending Review" and are deprioritized in search results.
+
+### Family Stays & Meals
+
+#### 10. What is an Aashvo Family Stay and who is eligible to list one?
+
+A Family Stay is a room inside the primary home of a resident family that lives on the premises full-time, and only such a family may list one. Non-resident landlords, commercial brokers, PG agencies and commercial boarding houses are strictly prohibited from this category.
+
+#### 11. How are meals priced and provided in Family Stays?
+
+Each host offers one of three meal arrangements. (1) Meals included in rent: the monthly rent already covers daily food, with no double-counting. (2) Optional extra: a transparent monthly food fee is offered. (3) No meals: self-catering.
+
+#### 12. Can I visit and sample the meal arrangements before deciding?
+
+Yes. When you schedule a home visit with the resident family, you can discuss meal schedules, dietary preferences (such as a pure vegetarian kitchen) and house guidelines.
+
+### Location
+
+#### 13. Is Aashvo available across India?
+
+Yes. Aashvo is a nationwide platform built for students and working professionals moving between Indian cities. Hosts and flatmates can list and discover homes across Delhi NCR, Bengaluru, Mumbai, Pune, Hyderabad and university hubs nationwide, with full control over address privacy.
+
+#### 14. How does the "Use Current Location" feature work during listing creation?
+
+It asks for your device's GPS coordinates to set an initial latitude and longitude for the listing. You can then refine the city, locality and landmark before publishing. If GPS permission is denied, manual selection is always available.
+
+### Verification
+
+#### 15. Why does Aashvo require phone verification before submitting inquiries or listings?
+
+Phone verification ensures that inquiries and listings come from genuine individuals with active phone numbers. It discourages spam inquiries, bot harvesters and fraudulent listings.
+
+#### 16. What does the "Confirmed Yesterday" or "Active Today" badge mean?
+
+These badges show when the host or current flatmate last verified that the listing is available. The badge changes as time passes since that confirmation.
+
+### Privacy & Safety
+
+#### 17. Why are exact door and flat numbers hidden on public listings?
+
+They are hidden to prevent unsolicited visits and to protect host security. Door numbers and private GPS coordinates are masked publicly, and unverified users see only the neighbourhood and verified landmarks.
+
+#### 18. What should I do if a host asks for advance money before meeting?
+
+Decline immediately and use the "Report Listing" button on the listing. Aashvo strictly advises users never to transfer funds before a physical meeting and agreement verification.
+
+### Technical Issues
+
+#### 19. What image formats and sizes are supported for listing photo uploads?
+
+Aashvo accepts JPEG, PNG and WebP images up to 5MB per file. High-resolution horizontal (landscape) photos of bedrooms, common areas and washrooms work best.
+
+#### 20. What response time can I expect when submitting a support ticket?
+
+Aashvo aims to respond within 24 to 48 business hours. Support inquiries are reviewed in the order they arrive, and urgent safety and fraud reports are prioritized for rapid review.
+
+## More
+
+- Home: https://aashvo.vercel.app/
+- FAQ: https://aashvo.vercel.app/faq/
+- About: https://aashvo.vercel.app/about/
+- Short index for AI assistants: https://aashvo.vercel.app/llms.txt
+- Support: support@aashvo.com or support@aashvo.in

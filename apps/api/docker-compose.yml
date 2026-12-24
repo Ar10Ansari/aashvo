@@ -1,6 +1,16 @@
+# Local development PostgreSQL 16 with the pgvector extension preinstalled.
+# The Prisma migration 20261205000000_ai_pgvector_foundation runs
+# CREATE EXTENSION "vector", which the stock postgres image cannot satisfy, so
+# this uses the same image as CI (.github/workflows/api-ci.yml).
+#
+# Upgrading from the previous postgres:16-alpine image: that image is musl-based
+# and this one is Debian/glibc-based, so text collation order differs. Recreate
+# the local volume instead of reusing it:
+#   docker compose -f apps/api/docker-compose.yml down -v
+#   docker compose -f apps/api/docker-compose.yml up -d
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: aashvo-local-postgres16
     restart: unless-stopped
     ports:

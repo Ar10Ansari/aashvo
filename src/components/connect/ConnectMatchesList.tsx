@@ -26,18 +26,19 @@ export const ConnectMatchesList: React.FC<ConnectMatchesListProps> = ({
 
   if (matches.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-8 text-center bg-white rounded-3xl border border-charcoal-200">
+      <div className="flex flex-col items-center justify-center p-8 text-center bg-white rounded-3xl border border-charcoal-900/10">
         <div className="w-16 h-16 rounded-full bg-forest-50 text-forest-700 flex items-center justify-center mb-4">
-          <MessageSquare className="w-8 h-8 text-sand-500" />
+          <MessageSquare className="w-8 h-8 text-forest-700" />
         </div>
-        <h4 className="font-serif text-xl font-bold text-charcoal-900 mb-2">No Matches Yet</h4>
-        <p className="text-xs sm:text-sm text-charcoal-600 max-w-sm mb-6 leading-relaxed">
-          Mutual matches occur when both you and another flatmate express interest. Keep exploring verified
-          candidates in Discover!
+        <h3 className="font-serif text-xl font-bold text-charcoal-900 mb-2">No Matches Yet</h3>
+        <p className="text-sm text-charcoal-600 max-w-sm mb-6 leading-relaxed">
+          Mutual matches occur when both you and another flatmate express interest. Keep exploring
+          verified candidates in Discover!
         </p>
         <button
           onClick={onGoToDiscover}
-          className="px-5 py-2.5 rounded-full bg-forest-700 text-white text-xs font-semibold hover:bg-forest-800 shadow-sm transition-all"
+          type="button"
+          className="min-h-[44px] px-5 py-2.5 rounded-full bg-forest-700 text-white text-sm font-semibold hover:bg-forest-800 shadow-sm transition-colors"
         >
           Explore Discover Deck
         </button>
@@ -48,22 +49,23 @@ export const ConnectMatchesList: React.FC<ConnectMatchesListProps> = ({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between px-1">
-        <h4 className="text-xs font-bold text-charcoal-700 uppercase tracking-wider">
+        <h3 className="font-sans tracking-normal text-sm font-semibold text-charcoal-700">
           Active Matches ({matches.length})
-        </h4>
-        <span className="text-[11px] text-charcoal-500">Mutual interest confirmed</span>
+        </h3>
+        <span className="text-caption text-charcoal-500">Mutual interest confirmed</span>
       </div>
 
-      <div className="divide-y divide-charcoal-100 bg-white rounded-2xl border border-charcoal-200 shadow-sm overflow-hidden">
+      <div className="divide-y divide-charcoal-100 bg-white rounded-2xl border border-charcoal-900/10 shadow-soft overflow-hidden">
         {matches.map((item) => {
           const { partner, lastMessage } = item;
-          const isUnread = lastMessage && !lastMessage.read && lastMessage.senderId === partner.userId;
+          const isUnread =
+            lastMessage && !lastMessage.read && lastMessage.senderId === partner.userId;
 
           return (
             <button
               key={item.id}
               onClick={() => onSelectMatch(item)}
-              className="w-full text-left p-4 hover:bg-ivory-100 transition-colors flex items-center space-x-3.5 focus:outline-none focus:bg-ivory-100"
+              className="w-full text-left p-4 hover:bg-ivory-100 transition-colors flex items-center space-x-3.5 focus-visible:bg-ivory-100 focus-visible:-outline-offset-2"
             >
               {/* Avatar */}
               <div className="relative flex-shrink-0">
@@ -96,7 +98,7 @@ export const ConnectMatchesList: React.FC<ConnectMatchesListProps> = ({
                   <span className="font-bold text-sm text-charcoal-900 truncate">
                     {partner.displayName}
                   </span>
-                  <span className="text-[10px] font-extrabold text-forest-800 bg-forest-50 px-2 py-0.5 rounded-full border border-forest-100 ml-2 flex-shrink-0">
+                  <span className="text-caption font-extrabold text-forest-800 bg-forest-50 px-2 py-0.5 rounded-full border border-forest-100 ml-2 flex-shrink-0">
                     {partner.compatibilityScore}%
                   </span>
                 </div>
@@ -107,19 +109,21 @@ export const ConnectMatchesList: React.FC<ConnectMatchesListProps> = ({
 
                 <p
                   className={`text-xs truncate ${
-                    isUnread
-                      ? 'font-bold text-forest-900'
-                      : 'text-charcoal-600'
+                    isUnread ? 'font-bold text-forest-900' : 'text-charcoal-600'
                   }`}
                 >
-                  {lastMessage ? lastMessage.content : 'Matched! Say hello and discuss shared rooms.'}
+                  {lastMessage
+                    ? lastMessage.content
+                    : 'Matched! Say hello and discuss shared rooms.'}
                 </p>
               </div>
 
               {/* Indicator & Arrow */}
               <div className="flex items-center space-x-2 flex-shrink-0">
                 {isUnread && (
-                  <span className="w-2.5 h-2.5 rounded-full bg-forest-600 animate-pulse" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-forest-600">
+                    <span className="sr-only">Unread message</span>
+                  </span>
                 )}
                 <ChevronRight className="w-4 h-4 text-charcoal-400" />
               </div>

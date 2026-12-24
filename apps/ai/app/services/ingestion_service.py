@@ -45,10 +45,11 @@ DEFAULT_AASHVO_POLICIES: list[IngestFaqInput] = [
         id="policy-flatmate-matching",
         sourceType="faq_policy",
         category="flatmate_connect",
-        title="5-Dimension Lifestyle Compatibility & Split Expenses",
+        title="7-Dimension Compatibility Matching & Split Expenses",
         content=(
-            "Aashvo Connect evaluates compatibility across sleep schedule, cleanliness norms, dietary preference, "
-            "guest policy, and smoking habits. Co-living roommates can coordinate monthly utility splits transparently."
+            "Aashvo Connect scores compatibility across seven dimensions: budget, location, lifestyle, "
+            "food habits, sleep schedule, move-in date, and shared interests. "
+            "Co-living roommates can coordinate monthly utility splits transparently."
         ),
     ),
     IngestFaqInput(

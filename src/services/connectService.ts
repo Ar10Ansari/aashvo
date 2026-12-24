@@ -3,7 +3,8 @@
  *
  * Provides typed frontend integration with the NestJS /api/v1/connect matching engine.
  * Supports:
- * - Candidate discovery with 5-dimension deterministic compatibility breakdowns.
+ * - Candidate discovery with the API's 7-dimension deterministic compatibility breakdowns
+ *   (budget, location, lifestyle, food, sleep, move-in date, shared interests).
  * - Swipe gestures (like / pass) and transactional mutual matching.
  * - Single-step swipe undo.
  * - Active match retrieval and participant-only REST messaging.
@@ -37,7 +38,9 @@ const demoBlockedUsers = new Set<string>();
 let demoIntentions: FlatmateIntention[] = ['has_room', 'needs_room', 'team_up'];
 
 /**
- * Deterministic compatibility calculation matching backend specification.
+ * Simplified offline scorer for the test-only demo deck. It scores 5 dimensions (food, sleep,
+ * cleanliness, budget, interests); locationScore and moveInScore are fixed placeholders that do
+ * not count toward overallScore. Live scores come from the API's 7-dimension engine.
  */
 export function calculateCompatibilityScore(
   user1: {
