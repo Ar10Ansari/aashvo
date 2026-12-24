@@ -1,6 +1,8 @@
 import React from 'react';
-import { Compass, Sparkles, PlusCircle, Bookmark, User } from 'lucide-react';
+import { Compass, Sparkles, Plus, Bookmark, User } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
+import { APPLE_EASE } from '../motion';
 
 // 48px targets with 12px labels (the type floor). Each aria-label contains its visible label.
 const ITEM_BASE =
@@ -21,17 +23,22 @@ export const MobileBottomNav: React.FC = () => {
     openAuthModal,
   } = useApp();
 
+  const reduce = useReducedMotion();
+
   const scrollToDiscovery = () => {
     const el = document.getElementById('discovery-section');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
-    <nav
+    <motion.nav
       aria-label="Mobile quick navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-canvas/90 backdrop-blur-2xl border-t border-charcoal-900/10 pb-safe shadow-dock"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 glass border-t border-charcoal-900/10 pb-safe shadow-dock"
+      initial={reduce ? false : { y: '100%' }}
+      animate={{ y: 0 }}
+      transition={{ duration: 0.7, delay: 0.3, ease: APPLE_EASE }}
     >
-      <div className="grid grid-cols-5 items-center max-w-md mx-auto px-1.5 pt-1.5 pb-1">
+      <div className="grid grid-cols-5 items-end max-w-md mx-auto px-1.5 pt-1.5 pb-1">
         <button
           type="button"
           onClick={scrollToDiscovery}
@@ -58,8 +65,8 @@ export const MobileBottomNav: React.FC = () => {
           className={`${ITEM_BASE} text-forest-900`}
           aria-label="List ₹0: list a property for free"
         >
-          <span className="w-7 h-7 rounded-full bg-forest-800 text-ivory-50 flex items-center justify-center">
-            <PlusCircle className="w-4 h-4 text-sand-300" strokeWidth={2} aria-hidden="true" />
+          <span className="-mt-5 w-11 h-11 rounded-full bg-forest-800 ring-4 ring-ivory-100 shadow-lift flex items-center justify-center">
+            <Plus className="w-5 h-5 text-sand-300" strokeWidth={2.25} aria-hidden="true" />
           </span>
           <span className="text-caption font-semibold">List ₹0</span>
         </button>
@@ -84,6 +91,6 @@ export const MobileBottomNav: React.FC = () => {
           <span className="text-caption font-medium">{currentUser ? 'Profile' : 'Account'}</span>
         </button>
       </div>
-    </nav>
+    </motion.nav>
   );
 };

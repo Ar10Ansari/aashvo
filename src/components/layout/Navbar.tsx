@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {
+  motion,
+  AnimatePresence,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+} from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import {
   Menu,
@@ -18,8 +24,11 @@ import {
 } from 'lucide-react';
 import { isTrustedAdminSession } from '../../services/authorizationService';
 import { NotificationCenter } from '../notifications/NotificationCenter';
-import { APPLE_EASE } from '../motion/MotionPrimitives';
+import { APPLE_EASE, ScrollProgress } from '../motion';
 import { useDialog } from '../../hooks/useDialog';
+
+/** Past this many px of page scroll the bar turns from transparent to glass. */
+const GLASS_AFTER_PX = 24;
 
 /** Closes a popover when a press or keyboard focus lands outside `ref`. */
 function useDismissOutside(
@@ -87,6 +96,13 @@ export const Navbar: React.FC = () => {
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [exploreDropdownOpen, setExploreDropdownOpen] = useState(false);
   const shouldReduceMotion = useReducedMotion();
+  // Transparent over the hero, glass once the page moves. The motion value fires per scroll
+  // frame, but React only re-renders when the boolean flips at the threshold.
+  const [scrolled, setScrolled] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > GLASS_AFTER_PX,
+  );
+  const { scrollY } = useScroll();
+  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > GLASS_AFTER_PX));
 
   const exploreRef = useRef<HTMLDivElement>(null);
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +197,20 @@ export const Navbar: React.FC = () => {
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-canvas/95 backdrop-blur-xl border-b border-charcoal-900/10">
+    <header
+      data-scrolled={scrolled ? 'true' : 'false'}
+      // Three surfaces: solid above an open drawer (wherever the page is), glass with its
+      // own hairline once the page has moved, and clear over the hero at the very top.
+      className={`sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-300 ease-apple ${
+        mobileMenuOpen
+          ? 'bg-canvas border-charcoal-900/10'
+          : scrolled
+            ? 'glass border-transparent'
+            : 'bg-transparent border-transparent'
+      }`}
+    >
+      {/* Reading progress: a 2px bar hanging under the bar (not rendered under reduced motion) */}
+      <ScrollProgress className="absolute inset-x-0 top-full h-0.5 bg-sand-500" />
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
         <div
           className="flex items-center justify-between h-16 gap-2"

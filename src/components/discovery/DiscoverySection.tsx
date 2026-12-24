@@ -24,6 +24,10 @@ import {
 } from 'lucide-react';
 import { FoodHabit, MealsOffered, RoomType } from '../../types';
 import { AskAashvoAiPanel } from '../ai/AskAashvoAiPanel';
+import { Magnetic, Reveal, Stagger, StaggerItem } from '../motion';
+
+/** Seconds between neighbouring cards in a row (spec: 60ms). */
+const CARD_STAGGER = 0.06;
 
 /** "Sector 54 (Golf Course Rd), Gurugram" matches a listing or profile in "Sector 54". */
 function matchesLocality(candidate: string, selected: string): boolean {
@@ -71,11 +75,15 @@ const SKELETON_CARD =
   'bg-surface rounded-2xl overflow-hidden border border-charcoal-900/10 shadow-soft';
 const BONE = 'rounded bg-ivory-200';
 
-/** Mirrors PropertyCard: full-bleed 4:3 photo, three text lines, price row with a pill. */
+/** Mirrors PropertyCard: 4:3 photo, badge row, three text lines, price row with a pill. */
 const PropertyCardSkeleton: React.FC = () => (
   <div className={SKELETON_CARD}>
     <div className="aspect-[4/3] w-full bg-ivory-200" />
     <div className="p-5">
+      <div className="mb-3 flex gap-1">
+        <div className="h-[22px] w-24 rounded-full bg-ivory-200" />
+        <div className="h-[22px] w-36 rounded-full bg-ivory-200" />
+      </div>
       <div className={`${BONE} h-3 w-1/2`} />
       <div className={`${BONE} h-5 w-3/4 mt-2.5`} />
       <div className={`${BONE} h-3 w-full mt-3`} />
@@ -88,21 +96,27 @@ const PropertyCardSkeleton: React.FC = () => (
   </div>
 );
 
-/** Mirrors FlatmateCard: avatar with name lines, three body lines, budget row with a pill. */
+/** Mirrors FlatmateCard: tinted header (avatar, name, pill), body lines, chips, budget row. */
 const FlatmateCardSkeleton: React.FC = () => (
   <div className={SKELETON_CARD}>
-    <div className="p-5 pb-0 flex items-start gap-3">
-      <div className="w-14 h-14 rounded-2xl bg-ivory-200 shrink-0" />
-      <div className="flex-1 pt-1">
-        <div className={`${BONE} h-5 w-2/3`} />
-        <div className={`${BONE} h-3 w-1/2 mt-2`} />
-        <div className={`${BONE} h-3 w-1/3 mt-2`} />
+    <div className="p-5 pb-4 bg-ivory-100/70 border-b border-charcoal-900/10">
+      <div className="flex items-start gap-3">
+        <div className="w-14 h-14 rounded-2xl bg-ivory-200 shrink-0" />
+        <div className="flex-1 pt-1">
+          <div className={`${BONE} h-5 w-2/3`} />
+          <div className={`${BONE} h-3 w-1/2 mt-2`} />
+        </div>
       </div>
+      <div className="mt-3 h-[22px] w-24 rounded-full bg-ivory-200" />
     </div>
     <div className="p-5">
       <div className={`${BONE} h-3 w-2/3`} />
       <div className={`${BONE} h-3 w-full mt-3`} />
       <div className={`${BONE} h-3 w-3/4 mt-2`} />
+      <div className="mt-3.5 flex gap-1.5">
+        <div className="h-[26px] w-24 rounded-full bg-ivory-200" />
+        <div className="h-[26px] w-20 rounded-full bg-ivory-200" />
+      </div>
       <div className="mt-6 pt-4 border-t border-charcoal-900/10 flex items-center justify-between">
         <div className={`${BONE} h-8 w-28`} />
         <div className="h-11 w-28 rounded-full bg-ivory-200" />
@@ -262,7 +276,11 @@ export const DiscoverySection: React.FC = () => {
   // counts are shown only once the matching resource has actually loaded.
   const isFlatmatesTab = activeTab === 'flatmates';
   // Two columns hold two full rows; three cards there would leave the third alone on a row.
-  const firstRow = useTwoColumnGrid(isFlatmatesTab) ? 4 : FIRST_ROW;
+  const twoColumns = useTwoColumnGrid(isFlatmatesTab);
+  const firstRow = twoColumns ? 4 : FIRST_ROW;
+  // Each card reveals on its own when it enters view, offset by its column. A shared Stagger
+  // would leave cards that mount later (tab switch, cleared filter) stuck in the hidden state.
+  const cardDelay = (index: number) => (index % (twoColumns ? 2 : 3)) * CARD_STAGGER;
   const flatmateCountKnown = !isLoadingData && !dataLoadFailures.flatmates;
   const propertyCountKnown = !isLoadingData && !dataLoadFailures.properties;
   const activeTabLoadFailed = isFlatmatesTab
@@ -336,8 +354,13 @@ export const DiscoverySection: React.FC = () => {
       className="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-20"
     >
       {/* Compact header: title, then tabs in one row, so listings start on the first screen */}
-      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-8 mb-4">
-        <div className="min-w-0">
+      <Stagger className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-8 mb-4 sm:mb-6">
+        <StaggerItem className="min-w-0">
+          <p className="eyebrow mb-2 sm:mb-3">
+            {activeTab === 'flatmates' && 'Flatmates & shared rooms'}
+            {activeTab === 'family_stays' && 'Family stays'}
+            {isFlatsTab && 'Entire flats'}
+          </p>
           <h2 className="font-serif text-title font-semibold text-ink">
             {activeTab === 'flatmates' && 'Find compatible flatmates.'}
             {activeTab === 'family_stays' && 'Family stays with home meals.'}
@@ -351,8 +374,8 @@ export const DiscoverySection: React.FC = () => {
             {isFlatsTab &&
               'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
           </p>
-        </div>
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-charcoal-900/5 lg:shrink-0">
+        </StaggerItem>
+        <StaggerItem className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-surface border border-charcoal-900/10 shadow-soft lg:shrink-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isSelected = tab.id === 'entire_flats' ? isFlatsTab : activeTab === tab.id;
@@ -363,7 +386,9 @@ export const DiscoverySection: React.FC = () => {
                 onClick={() => setActiveTab(tab.id)}
                 aria-pressed={isSelected}
                 className={`relative z-10 min-h-[44px] px-2 sm:px-4 py-1.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-x-1.5 text-caption sm:text-footnote font-semibold whitespace-nowrap transition-colors duration-200 ${
-                  isSelected ? 'text-ivory-50' : 'text-charcoal-800 hover:text-ink'
+                  isSelected
+                    ? 'text-ivory-50'
+                    : 'text-charcoal-800 hover:text-ink hover:bg-charcoal-900/5'
                 }`}
               >
                 {isSelected && (
@@ -385,8 +410,8 @@ export const DiscoverySection: React.FC = () => {
               </button>
             );
           })}
-        </div>
-      </div>
+        </StaggerItem>
+      </Stagger>
       {/* One toolbar for every tab: search always visible, fields behind "Filters" below md.
           Not wrapped in a reveal: a transformed ancestor would trap the fixed bottom sheet. */}
       <PropertyFilters
@@ -546,12 +571,10 @@ export const DiscoverySection: React.FC = () => {
         ) : activeTab === 'flatmates' ? (
           filteredFlatmates.length > 0 ? (
             <div className={FLATMATE_GRID}>
-              {filteredFlatmates.slice(0, firstRow).map((flatmate) => (
-                <FlatmateCard
-                  key={flatmate.id}
-                  flatmate={flatmate}
-                  onSelect={setSelectedFlatmate}
-                />
+              {filteredFlatmates.slice(0, firstRow).map((flatmate, index) => (
+                <Reveal key={flatmate.id} className="h-full" delay={cardDelay(index)}>
+                  <FlatmateCard flatmate={flatmate} onSelect={setSelectedFlatmate} />
+                </Reveal>
               ))}
             </div>
           ) : (
@@ -601,8 +624,10 @@ export const DiscoverySection: React.FC = () => {
           )
         ) : filteredProperties.length > 0 ? (
           <div className={PROPERTY_GRID}>
-            {filteredProperties.slice(0, firstRow).map((property) => (
-              <PropertyCard key={property.id} property={property} onSelect={setSelectedProperty} />
+            {filteredProperties.slice(0, firstRow).map((property, index) => (
+              <Reveal key={property.id} className="h-full" delay={cardDelay(index)}>
+                <PropertyCard property={property} onSelect={setSelectedProperty} />
+              </Reveal>
             ))}
           </div>
         ) : (
@@ -646,98 +671,123 @@ export const DiscoverySection: React.FC = () => {
 
         {/* Below the first row of results: the assistant and, for flatmates, Aashvo Connect */}
         <div className={`my-8 grid gap-6 ${isFlatmatesTab ? 'lg:grid-cols-2' : ''}`}>
-          <AskAashvoAiPanel
-            properties={properties}
-            activeTab={activeTab}
-            maxRent={
-              filters.maxBudget > 0 && filters.maxBudget < BUDGET_NO_CAP
-                ? filters.maxBudget
-                : undefined
-            }
-            mealsOffered={selectedMealFilter}
-            // Room Type is only offered (and resettable) on the places tab, so a value
-            // left over from there must not steer answers on the other tabs.
-            roomType={
-              activeTab === 'places' &&
-              (filters.roomType === 'private_room' ||
-                filters.roomType === 'shared_room' ||
-                filters.roomType === 'entire_flat')
-                ? (filters.roomType as RoomType)
-                : 'all'
-            }
-            onSelectProperty={setSelectedProperty}
-          />
+          <Reveal className="h-full">
+            <AskAashvoAiPanel
+              properties={properties}
+              activeTab={activeTab}
+              maxRent={
+                filters.maxBudget > 0 && filters.maxBudget < BUDGET_NO_CAP
+                  ? filters.maxBudget
+                  : undefined
+              }
+              mealsOffered={selectedMealFilter}
+              // Room Type is only offered (and resettable) on the places tab, so a value
+              // left over from there must not steer answers on the other tabs.
+              roomType={
+                activeTab === 'places' &&
+                (filters.roomType === 'private_room' ||
+                  filters.roomType === 'shared_room' ||
+                  filters.roomType === 'entire_flat')
+                  ? (filters.roomType as RoomType)
+                  : 'all'
+              }
+              onSelectProperty={setSelectedProperty}
+            />
+          </Reveal>
           {isFlatmatesTab && (
-            <div className="on-dark bg-forest-900 text-ivory-50 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5">
-              <div>
-                <p className="text-footnote font-semibold text-sand-300">Aashvo Connect</p>
-                <h3 className="mt-1.5 font-serif text-2xl font-semibold text-ivory-50">
-                  Swipe-Based Flatmate Discovery & Mutual Matching
-                </h3>
-                <p className="mt-2 text-sm text-ivory-200 leading-relaxed">
-                  Compare 7-dimension compatibility (budget, location, lifestyle, food, sleep,
-                  move-in date, shared interests) and match before chatting. Direct profile
-                  inquiries remain available below.
-                </p>
+            <Reveal className="h-full" delay={CARD_STAGGER}>
+              <div className="on-dark relative isolate h-full overflow-hidden rounded-3xl bg-forest-900 bg-scene-light text-ivory-50 p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-lift">
+                {/* Decorative orbit rings, lit by the scene's radial light */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-20 -top-20 -z-10 h-72 w-72 rounded-full border border-ivory-50/10"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-6 -top-6 -z-10 h-44 w-44 rounded-full border border-sand-300/20"
+                />
+                <div>
+                  <p className="eyebrow">Aashvo Connect</p>
+                  <h3 className="mt-3 font-serif text-2xl sm:text-[1.75rem] sm:leading-tight font-semibold text-ivory-50 max-w-md">
+                    Swipe-Based Flatmate Discovery & Mutual Matching
+                  </h3>
+                  <p className="mt-2 text-sm text-ivory-200 leading-relaxed">
+                    Compare 7-dimension compatibility (budget, location, lifestyle, food, sleep,
+                    move-in date, shared interests) and match before chatting. Direct profile
+                    inquiries remain available below.
+                  </p>
+                </div>
+                <Magnetic className="self-start">
+                  <button
+                    type="button"
+                    onClick={() => openConnectModal()}
+                    className="min-h-[48px] px-6 rounded-full bg-sand-300 text-forest-950 text-sm font-semibold hover:bg-sand-200 transition-colors duration-200 press-scale inline-flex items-center gap-2 shadow-soft"
+                  >
+                    <Sparkles aria-hidden="true" className="w-4 h-4" />
+                    <span>Launch Aashvo Connect</span>
+                  </button>
+                </Magnetic>
               </div>
-              <button
-                type="button"
-                onClick={() => openConnectModal()}
-                className="min-h-[44px] px-6 rounded-full bg-ivory-50 text-forest-900 text-sm font-semibold hover:bg-ivory-200 press-scale self-start inline-flex items-center gap-2"
-              >
-                <Sparkles aria-hidden="true" className="w-4 h-4" />
-                <span>Launch Aashvo Connect</span>
-              </button>
-            </div>
+            </Reveal>
           )}
         </div>
         {showResults && isFlatmatesTab && filteredFlatmates.length > firstRow && (
           <div className={FLATMATE_GRID}>
-            {filteredFlatmates.slice(firstRow).map((flatmate) => (
-              <FlatmateCard key={flatmate.id} flatmate={flatmate} onSelect={setSelectedFlatmate} />
+            {filteredFlatmates.slice(firstRow).map((flatmate, index) => (
+              <Reveal key={flatmate.id} className="h-full" delay={cardDelay(index)}>
+                <FlatmateCard flatmate={flatmate} onSelect={setSelectedFlatmate} />
+              </Reveal>
             ))}
           </div>
         )}
         {showResults && !isFlatmatesTab && filteredProperties.length > firstRow && (
           <div className={PROPERTY_GRID}>
-            {filteredProperties.slice(firstRow).map((property) => (
-              <PropertyCard key={property.id} property={property} onSelect={setSelectedProperty} />
+            {filteredProperties.slice(firstRow).map((property, index) => (
+              <Reveal key={property.id} className="h-full" delay={cardDelay(index)}>
+                <PropertyCard property={property} onSelect={setSelectedProperty} />
+              </Reveal>
             ))}
           </div>
         )}
       </div>
       {/* Compare bar: fixed above the mobile dock, so selecting a listing never moves the grid */}
       {compareCount > 0 && (
-        <div
-          role="group"
-          aria-label="Listing comparison"
-          className="on-dark fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 z-30 mx-auto max-w-xl bg-forest-900 text-ivory-50 rounded-2xl p-2 pl-4 shadow-card flex items-center justify-between gap-3"
+        <Reveal
+          className="fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 z-30 mx-auto max-w-xl"
+          y={16}
+          duration={0.4}
         >
-          <div className="flex items-center gap-2.5 text-sm font-semibold min-w-0">
-            <Scale aria-hidden="true" className="w-4 h-4 shrink-0" />
-            <span>
-              {compareCount} listing{compareCount > 1 ? 's' : ''} selected
-              <span className="hidden sm:inline"> for side-by-side comparison</span>
-            </span>
+          <div
+            role="group"
+            aria-label="Listing comparison"
+            className="on-dark glass-dark border border-ivory-50/10 text-ivory-50 rounded-2xl p-2 pl-4 shadow-lift flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 text-sm font-semibold min-w-0">
+              <Scale aria-hidden="true" className="w-4 h-4 shrink-0" />
+              <span>
+                {compareCount} listing{compareCount > 1 ? 's' : ''} selected
+                <span className="hidden sm:inline"> for side-by-side comparison</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsCompareModalOpen?.(true)}
+                className="min-h-[44px] px-4 rounded-full bg-ivory-50 text-forest-900 hover:bg-ivory-200 text-footnote font-semibold press-scale"
+              >
+                Compare Now
+              </button>
+              <button
+                type="button"
+                onClick={() => clearCompareProperties?.()}
+                aria-label="Clear compared listings"
+                className="w-11 h-11 rounded-full hover:bg-forest-800 text-ivory-50 flex items-center justify-center press-scale"
+              >
+                <X aria-hidden="true" className="w-4 h-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsCompareModalOpen?.(true)}
-              className="min-h-[44px] px-4 rounded-full bg-ivory-50 text-forest-900 hover:bg-ivory-200 text-footnote font-semibold press-scale"
-            >
-              Compare Now
-            </button>
-            <button
-              type="button"
-              onClick={() => clearCompareProperties?.()}
-              aria-label="Clear compared listings"
-              className="w-11 h-11 rounded-full hover:bg-forest-800 text-ivory-50 flex items-center justify-center press-scale"
-            >
-              <X aria-hidden="true" className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        </Reveal>
       )}
     </section>
   );

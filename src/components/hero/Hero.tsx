@@ -1,14 +1,17 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
-import { Search, MapPin, IndianRupee, Home, Users, ArrowRight } from 'lucide-react';
+import { Search, MapPin, IndianRupee, Home, Users, ArrowRight, ShieldCheck } from 'lucide-react';
 import { ArchitecturalLandscape } from './ArchitecturalLandscape';
 import { POPULAR_LOCALITIES } from '../../data/seedData';
-import { APPLE_EASE } from '../motion/MotionPrimitives';
+import { APPLE_EASE, Magnetic, TextReveal, useSectionProgress } from '../motion';
 
 export const Hero: React.FC = () => {
   const { filters, setFilters, activeTab, setActiveTab, properties, flatmates } = useApp();
   const shouldReduceMotion = useReducedMotion();
+  // 0 at the top of the page, 1 once the hero has scrolled away: drives the illustration.
+  const sectionRef = useRef<HTMLElement>(null);
+  const heroProgress = useSectionProgress(sectionRef, ['start start', 'end start']);
 
   const handleSearchClick = () => {
     const el = document.getElementById('discovery-section');
@@ -35,9 +38,10 @@ export const Hero: React.FC = () => {
     shouldReduceMotion
       ? {}
       : {
-          initial: { opacity: 0, y: 16 },
+          // Plays on mount, not on entering view: nothing on the first screen waits for a scroll.
+          initial: { opacity: 0, y: 20 },
           animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.5, delay, ease: APPLE_EASE },
+          transition: { duration: 0.55, delay, ease: APPLE_EASE },
         };
 
   // Shared by the three category pills. 13px on phones so "Family Stays" fits a third of a
@@ -54,35 +58,44 @@ export const Hero: React.FC = () => {
     'flex items-center gap-1 text-caption font-medium text-charcoal-500 leading-none pb-0.5';
 
   return (
-    <section className="relative pt-16 sm:pt-24 lg:pt-32 bg-canvas overflow-x-clip">
-      {/* Subtle architectural daylight radial atmospheric wash with smooth fade */}
+    // -mt-16 slides the hero under the 64px navbar, which is transparent until the page scrolls.
+    <section
+      ref={sectionRef}
+      className="relative -mt-16 pt-[5.25rem] sm:pt-24 bg-canvas overflow-x-clip"
+    >
+      {/* Daylight wash: a wide warm bloom from the top that the navbar floats over */}
       <div
         aria-hidden="true"
-        className="absolute top-0 inset-x-0 h-72 bg-[radial-gradient(ellipse_at_top,rgba(235,222,201,0.42)_0%,rgba(245,243,237,0)_72%)] pointer-events-none"
+        className="absolute top-0 inset-x-0 h-[26rem] bg-[radial-gradient(ellipse_at_top,rgba(235,222,201,0.55)_0%,rgba(245,243,237,0)_70%)] pointer-events-none"
       />
 
       <div className="max-w-7xl mx-auto px-5 sm:px-8 text-center relative z-20">
-        {/* Eyebrow: the hero's single tracked micro-label */}
-        <motion.p
+        {/* Eyebrow row: the tracked label with its sand dot, then the brokerage promise */}
+        <motion.div
           {...animProps(0)}
-          className="text-caption font-semibold uppercase tracking-[0.14em] text-forest-700 mb-6"
+          className="mb-4 sm:mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2"
         >
-          Made for moving, anywhere in India
-        </motion.p>
+          <p className="eyebrow text-forest-700">Made for moving, anywhere in India</p>
+          <p className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-charcoal-900/10 bg-surface/80 px-3 py-1 text-caption font-semibold text-forest-800 shadow-2xs">
+            <ShieldCheck className="w-3.5 h-3.5 text-sand-700 shrink-0" aria-hidden="true" />
+            100% zero brokerage for owners
+          </p>
+        </motion.div>
 
         {/* Display headline */}
-        <motion.h1
-          {...animProps(0.05)}
-          className="font-serif text-display font-semibold text-ink text-balance mb-6"
-        >
-          Affordable living <br />
-          <span className="italic font-normal text-forest-700">starts with the right people.</span>
-        </motion.h1>
+        <TextReveal
+          as="h1"
+          trigger="mount"
+          delay={0.04}
+          text={['Affordable living', 'starts with the right people.']}
+          lineClassNames={['', 'italic font-normal text-forest-700']}
+          className="font-serif font-semibold text-ink text-balance text-[clamp(2.25rem,1.2rem_+_3.6vw,4.25rem)] leading-[1.06] tracking-[-0.025em] mb-4 sm:mb-5"
+        />
 
         {/* Supporting Copy & Tagline */}
         <motion.p
-          {...animProps(0.1)}
-          className="text-lead text-charcoal-500 max-w-2xl mx-auto mb-10"
+          {...animProps(0.14)}
+          className="text-lead text-charcoal-500 max-w-2xl mx-auto mb-6 sm:mb-7"
         >
           Find your flatmate, your room, or a family stay.{' '}
           <span className="font-medium text-ink sm:whitespace-nowrap">
@@ -91,12 +104,12 @@ export const Hero: React.FC = () => {
         </motion.p>
 
         {/* Priority Primary Actions: Sleek Apple Segmented Mode Track */}
-        <motion.div {...animProps(0.14)} className="flex justify-center mb-4">
+        <motion.div {...animProps(0.18)} className="flex justify-center mb-3 sm:mb-4">
           {/* The pills are the hero's only category control (the search panel no longer repeats it) */}
           <div
             role="group"
             aria-label="Living category"
-            className="grid w-full grid-cols-3 sm:w-auto sm:inline-flex items-center p-1 bg-charcoal-900/5 rounded-full max-w-full gap-0.5 sm:gap-1"
+            className="grid w-full grid-cols-3 sm:w-auto sm:inline-flex items-center p-1 bg-surface/70 border border-charcoal-900/10 shadow-2xs rounded-full max-w-full gap-0.5 sm:gap-1"
           >
             <button
               type="button"
@@ -146,7 +159,7 @@ export const Hero: React.FC = () => {
 
         {/* Search panel: one surface, 44px targets, 16px controls on phones */}
         <motion.div
-          {...animProps(0.18)}
+          {...animProps(0.22)}
           className="apple-bezel-shell rounded-3xl p-2 sm:p-3 max-w-3xl mx-auto"
         >
           {/* Category is chosen with the pills above, so the panel only carries where + how much.
@@ -197,7 +210,7 @@ export const Hero: React.FC = () => {
             </div>
 
             {/* Search Action CTA */}
-            <div className="col-span-1">
+            <Magnetic className="col-span-1 w-full" max={6}>
               <button
                 type="button"
                 onClick={handleSearchClick}
@@ -208,14 +221,14 @@ export const Hero: React.FC = () => {
                   Search{activeInventoryCount > 0 ? ` (${activeInventoryCount})` : ''}
                 </span>
               </button>
-            </div>
+            </Magnetic>
           </div>
         </motion.div>
 
         {/* Quick Locality Hubs — >= 44px touch height, accessible contrast, clean fade mask on tiny phones */}
         <motion.div
-          {...animProps(0.22)}
-          className="mt-6 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar mask-fade-x sm:[mask-image:none] py-1 pr-4 sm:pr-0 text-sm"
+          {...animProps(0.28)}
+          className="mt-3 sm:mt-5 flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar mask-fade-x sm:[mask-image:none] py-1 pr-4 sm:pr-0 text-sm"
         >
           <span className="text-charcoal-500 shrink-0 mr-1">Popular hubs:</span>
           {[
@@ -235,14 +248,11 @@ export const Hero: React.FC = () => {
             </button>
           ))}
         </motion.div>
-
-        <motion.p {...animProps(0.26)} className="hidden sm:block mt-4 text-sm text-charcoal-500">
-          100% zero brokerage for owners.
-        </motion.p>
       </div>
 
-      {/* Architectural illustration. It closes the hero and may sit below the fold. */}
-      <ArchitecturalLandscape />
+      {/* Layered illustration. Its top sits in the first screen, tucked up under the hubs,
+          and its layers drift with the hero's scroll progress. */}
+      <ArchitecturalLandscape progress={heroProgress} className="-mt-3 sm:-mt-2 lg:-mt-8" />
     </section>
   );
 };

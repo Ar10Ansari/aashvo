@@ -13,6 +13,7 @@ interface ScrollRevealProps {
 /**
  * Reveal-on-scroll wrapper (spec: Motion). Transform and opacity only, 500ms, played once.
  * Renders a plain div when the user prefers reduced motion.
+ * Kept for existing callers; new code uses `Reveal` and the other primitives in ./index.ts.
  */
 export const ScrollReveal: React.FC<ScrollRevealProps> = ({
   children,

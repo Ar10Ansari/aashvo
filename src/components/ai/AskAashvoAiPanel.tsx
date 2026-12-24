@@ -13,6 +13,7 @@ import {
 import { searchAashvoAi } from '../../services/aiService';
 import type { MealsOffered, Property, RoomType } from '../../types';
 import { TurnstileWidget, isTurnstileClientEnabled } from '../security/TurnstileWidget';
+import { Stagger, StaggerItem } from '../motion';
 
 interface AskAashvoAiPanelProps {
   properties: Property[];
@@ -120,14 +121,15 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
   };
 
   return (
-    <div className="rounded-3xl border border-charcoal-900/10 bg-surface shadow-soft overflow-hidden">
+    <div className="h-full rounded-3xl border border-charcoal-900/10 bg-surface shadow-card overflow-hidden">
       <div className="p-6 sm:p-8 flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-forest-50 text-forest-800">
+          <div className="flex items-start gap-3.5">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-forest-800 text-sand-300 shadow-soft">
               <Sparkles aria-hidden="true" className="w-5 h-5" />
             </span>
             <div>
+              <p className="eyebrow mb-1">Assistant</p>
               <h3 className="font-serif text-2xl font-semibold text-ink">Ask Aashvo AI</h3>
               <p className="mt-1 text-sm text-charcoal-500">
                 Ask about verified listings and our zero-brokerage safety policies.
@@ -194,22 +196,23 @@ export const AskAashvoAiPanel: React.FC<AskAashvoAiPanelProps> = ({
           </>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <Stagger className="flex flex-wrap gap-2">
           {SAMPLE_PROMPTS.map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              disabled={isSearching}
-              onClick={() => {
-                setQuery(sample);
-                ask(sample);
-              }}
-              className="min-h-[44px] px-4 rounded-full text-footnote text-left text-charcoal-800 border border-charcoal-900/10 hover:border-forest-700 hover:text-forest-900 transition-colors duration-200"
-            >
-              {sample}
-            </button>
+            <StaggerItem key={sample} y={12}>
+              <button
+                type="button"
+                disabled={isSearching}
+                onClick={() => {
+                  setQuery(sample);
+                  ask(sample);
+                }}
+                className="min-h-[44px] px-4 rounded-full text-footnote font-medium text-left text-charcoal-800 bg-ivory-100 border border-charcoal-900/10 hover:border-forest-700/40 hover:bg-forest-50 hover:text-forest-900 transition-colors duration-200"
+              >
+                {sample}
+              </button>
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       </div>
 
       {isSearching && !result && (

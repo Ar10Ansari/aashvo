@@ -42,6 +42,10 @@
     --ease-apple: theme('transitionTimingFunction.apple');
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --ease-out-snappy: cubic-bezier(0.23, 1, 0.32, 1);
+    /* Motion durations (spec v2): controls, overlays, reveals. */
+    --duration-control: 200ms;
+    --duration-overlay: 400ms;
+    --duration-reveal: 800ms;
   }
 
   html {
@@ -201,6 +205,7 @@
   scrollbar-width: none;
 }
 
+/* ==== dialog motion: start (pairs with src/hooks/useDialog.ts; keep dialog rules in here) ==== */
 /* Dialog entrance: the panel fades in and rises 12px; the scrim behind it stays put.
    Keyed on the ARIA role so every modal gets it without per-modal code. Panels that
    framer-motion already animates carry an inline opacity or transform and are left to it. The
@@ -214,7 +219,218 @@
 @media (prefers-reduced-motion: no-preference) {
   [role='dialog'][aria-modal='true']:not([style*='opacity']):not([style*='transform']),
   [role='alertdialog'][aria-modal='true']:not([style*='opacity']):not([style*='transform']) {
-    animation: dialog-enter 300ms var(--ease-apple);
+    animation: dialog-enter 400ms var(--ease-apple);
+  }
+}
+/* Below sm a panel resting on the bottom edge is a sheet (useDialog marks it before the
+   first paint): it slides up from under the screen instead of rising 12px. */
+@keyframes dialog-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  [role='dialog'][aria-modal='true'][data-dialog-sheet]:not([style*='opacity']):not(
+      [style*='transform']
+    ),
+  [role='alertdialog'][aria-modal='true'][data-dialog-sheet]:not([style*='opacity']):not(
+      [style*='transform']
+    ) {
+    animation: dialog-sheet-in 400ms var(--ease-apple);
+  }
+}
+
+/* Dialog exit. A closed overlay unmounts at once, so useDialog leaves a lifeless copy of it
+   in the page for DIALOG_EXIT_MS, passed down as --dialog-exit. It fades as a whole, scrim included,
+   while its panel drops 12px; below sm a bottom sheet slides off the bottom edge instead.
+   `both` holds the end state until the copy is removed, so nothing flashes back. */
+@keyframes dialog-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-fade-out-late {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes dialog-drop {
+  to {
+    transform: translateY(12px);
+  }
+}
+@keyframes dialog-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+/* The copy re-enters the page, which would replay every entrance animation and transition
+   inside it; it must only ever play the exit. Hence !important here and on the exit below,
+   so no utility class on a backdrop or panel can outrank either. */
+[data-dialog-ghost],
+[data-dialog-ghost] * {
+  pointer-events: none !important;
+  user-select: none;
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Linear, so the fade is spread over the whole phase; ease-apple would spend it all at once. */
+  [data-dialog-ghost] {
+    animation: dialog-fade-out var(--dialog-exit, 240ms) linear both !important;
+  }
+  [data-dialog-ghost] [data-state='closing'] {
+    animation: dialog-drop var(--dialog-exit, 240ms) var(--ease-apple) both !important;
+  }
+  /* The overlay and its panel are one element: both movements run on it. */
+  [data-dialog-ghost][data-state='closing'] {
+    animation-name: dialog-fade-out, dialog-drop !important;
+  }
+  @media (max-width: 639px) {
+    /* The scrim lets go late, so the sheet leaves as a solid surface instead of dissolving
+       over the page: it is most of the way out before the fade is felt. */
+    [data-dialog-ghost='sheet'] {
+      animation-name: dialog-fade-out-late !important;
+    }
+    [data-dialog-ghost='sheet'] [data-state='closing'] {
+      animation-name: dialog-sheet-out !important;
+      animation-timing-function: ease-in-out !important;
+    }
+    [data-dialog-ghost='sheet'][data-state='closing'] {
+      animation-name: dialog-fade-out-late, dialog-sheet-out !important;
+      animation-timing-function: linear, ease-in-out !important;
+    }
+  }
+}
+/* useDialog makes no copy under reduced motion; this covers a preference changed mid-close. */
+@media (prefers-reduced-motion: reduce) {
+  [data-dialog-ghost] {
+    display: none;
+  }
+}
+/* ==== dialog motion: end ==== */
+
+/* Spec v2 surface helpers. In the components layer, so any utility class still overrides them. */
+@layer components {
+  /* Section eyebrow: 12px, tracked, with a small sand dot. Sits above a title. */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: theme('fontFamily.sans');
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: theme('colors.charcoal.400');
+  }
+  .eyebrow::before {
+    content: '';
+    flex: none;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background-color: theme('colors.sand.500');
+  }
+  .on-dark .eyebrow {
+    color: theme('colors.sand.300');
+  }
+
+  /* Glass: the sticky navbar and floating bars only (spec v2: Depth). */
+  .glass {
+    background-color: theme('colors.ivory.100 / 86%');
+    -webkit-backdrop-filter: saturate(160%) blur(20px);
+    backdrop-filter: saturate(160%) blur(20px);
+    box-shadow: 0 1px 0 var(--hairline);
+  }
+  .glass-dark {
+    background-color: theme('colors.forest.900 / 68%');
+    -webkit-backdrop-filter: saturate(160%) blur(20px);
+    backdrop-filter: saturate(160%) blur(20px);
+    box-shadow: 0 1px 0 theme('colors.ivory.50 / 10%');
+  }
+  /* Without backdrop-filter the bar must still hide what scrolls beneath it. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+      background-color: theme('colors.ivory.100 / 96%');
+    }
+    .glass-dark {
+      background-color: theme('colors.forest.900 / 96%');
+    }
+  }
+
+  /* TextReveal masks: clip the rising text, with room for descenders and italic overhang. */
+  .reveal-mask,
+  .reveal-mask-inline {
+    overflow: hidden;
+    padding: 0.08em 0.08em 0.16em;
+    margin: -0.08em -0.08em -0.16em;
+  }
+  .reveal-mask {
+    display: block;
+  }
+  .reveal-mask-inline {
+    display: inline-block;
+    vertical-align: top;
+  }
+
+  /* PinnedScene: the frame sticks for the height of its tall parent. */
+  .pinned-scene {
+    position: relative;
+  }
+  .pinned-frame {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+  }
+
+  /* Marquee: each copy carries its own trailing gap, so the loop has no seam. */
+  .marquee-group {
+    display: flex;
+    align-items: center;
+    gap: var(--marquee-gap, 2.5rem);
+    padding-right: var(--marquee-gap, 2.5rem);
+  }
+  .marquee:hover .marquee-track,
+  .marquee:focus-within .marquee-track {
+    animation-play-state: paused;
+  }
+
+  /* Fade both ends of a horizontal strip (`mask-fade-x` fades the right end only). */
+  .mask-fade-edges {
+    -webkit-mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+    mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  }
+}
+
+/* Motion and scene utilities. They live here, not in tailwind.config.js, because a running
+   dev server does not re-read that file: stylesheet edits hot-reload, theme edits do not. */
+@keyframes marquee {
+  to {
+    transform: translateX(var(--marquee-shift, -50%));
+  }
+}
+@layer utilities {
+  .animate-marquee {
+    animation: marquee var(--marquee-duration, 48s) linear infinite;
+  }
+  /* First-screen headline (spec v2: Visual rules). */
+  .text-hero {
+    font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4.25rem);
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+  }
+  /* Subtle radial light for dark forest scenes: `bg-forest-800 bg-scene-light`. */
+  .bg-scene-light {
+    background-image:
+      radial-gradient(60% 70% at 78% 12%, theme('colors.sand.400 / 16%'), transparent 70%),
+      radial-gradient(50% 60% at 8% 100%, theme('colors.forest.400 / 35%'), transparent 72%);
   }
 }
 

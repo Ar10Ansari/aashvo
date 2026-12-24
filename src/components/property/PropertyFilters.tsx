@@ -12,7 +12,11 @@ export const ALL_LOCALITIES = 'All Localities';
 /** Shared look for every select in the discovery filters. */
 export const FILTER_FIELD_CLASS =
   'w-full min-h-[44px] bg-canvas rounded-xl px-3.5 text-base sm:text-sm font-medium text-ink border border-charcoal-900/10 cursor-pointer';
-export const FILTER_LABEL_CLASS = 'block text-footnote font-medium text-charcoal-500 mb-1.5';
+export const FILTER_LABEL_CLASS =
+  'block text-caption font-semibold uppercase tracking-[0.1em] text-charcoal-500 mb-1.5';
+
+/** From `md` the fields sit inside the toolbar panel, under a hairline. */
+const INLINE_FIELDS = 'md:mt-4 md:pt-4 md:border-t md:border-charcoal-900/10';
 
 interface PropertyFiltersProps {
   /** Property-only fields (provider, furnishing) are hidden for flatmate profiles. */
@@ -87,7 +91,9 @@ export const PropertyFilters: React.FC<PropertyFiltersProps> = ({
   };
 
   return (
-    <div className="mb-6">
+    // A raised white panel. No transform, filter or overflow clip here: any of them would
+    // become the containing block of the fixed bottom sheet below.
+    <div className="mb-4 md:mb-6 rounded-2xl md:rounded-3xl border border-charcoal-900/10 bg-surface p-2 md:p-5 shadow-card">
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <label htmlFor={`${uid}-search`} className="sr-only">
@@ -104,14 +110,14 @@ export const PropertyFilters: React.FC<PropertyFiltersProps> = ({
             value={localSearch}
             onChange={(e) => setLocalSearch(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full min-h-[44px] pl-11 pr-4 bg-surface rounded-xl border border-charcoal-900/10 text-base sm:text-sm text-ink"
+            className="w-full min-h-[44px] md:min-h-[48px] pl-11 pr-4 bg-canvas rounded-xl border border-charcoal-900/10 text-base sm:text-sm text-ink transition-colors duration-200 hover:border-forest-700/30"
           />
         </div>
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-haspopup="dialog"
-          className="md:hidden min-h-[44px] px-4 rounded-xl bg-surface border border-charcoal-900/10 text-sm font-semibold text-ink inline-flex items-center gap-2 press-scale shrink-0"
+          className="md:hidden min-h-[44px] px-4 rounded-xl bg-canvas border border-charcoal-900/10 text-sm font-semibold text-ink inline-flex items-center gap-2 press-scale shrink-0"
         >
           <SlidersHorizontal aria-hidden="true" className="w-4 h-4" />
           <span>Filters</span>
@@ -139,10 +145,16 @@ export const PropertyFilters: React.FC<PropertyFiltersProps> = ({
         aria-labelledby={sheetOpen ? `${uid}-sheet-title` : undefined}
         className={
           sheetOpen
-            ? 'fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-surface p-5 pb-safe md:static md:z-auto md:mt-3 md:max-h-none md:overflow-visible md:rounded-none md:bg-transparent md:p-0'
-            : 'hidden md:block md:mt-3'
+            ? `fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-surface p-5 pb-safe shadow-apple md:static md:z-auto md:max-h-none md:overflow-visible md:rounded-none md:bg-transparent md:p-0 md:shadow-none ${INLINE_FIELDS}`
+            : `hidden md:block ${INLINE_FIELDS}`
         }
       >
+        {sheetOpen && (
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-3 h-1 w-10 rounded-full bg-charcoal-900/15 md:hidden"
+          />
+        )}
         {sheetOpen && (
           <div className="flex items-center justify-between mb-4 md:hidden">
             <h3 id={`${uid}-sheet-title`} className="font-serif text-xl font-semibold text-ink">
@@ -238,11 +250,11 @@ export const PropertyFilters: React.FC<PropertyFiltersProps> = ({
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
               <label
                 htmlFor={`${uid}-budget`}
-                className="text-footnote font-medium text-charcoal-500"
+                className="text-caption font-semibold uppercase tracking-[0.1em] text-charcoal-500"
               >
                 Budget ceiling
               </label>
-              <span className="text-footnote font-semibold text-ink tabular-nums">
+              <span className="font-serif text-sm font-semibold text-ink tabular-nums">
                 {budgetCapped ? `${formatINR(filters.maxBudget)} / mo` : 'No limit'}
               </span>
             </div>

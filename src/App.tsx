@@ -11,6 +11,7 @@ import { Hero } from './components/hero/Hero';
 import { TrustFeatures } from './components/features/TrustFeatures';
 import { DiscoverySection } from './components/discovery/DiscoverySection';
 import { OurFounders } from './components/about/OurFounders';
+import { WaysToLive, LocalityMarquee } from './components/story';
 import { Footer } from './components/layout/Footer';
 import { Toast } from './components/ui/Toast';
 import { useDialog } from './hooks/useDialog';
@@ -361,11 +362,17 @@ const MainLayout: React.FC = () => {
         {/* 2. Hero: headline, category pills, search and the closing illustration */}
         <Hero />
 
-        {/* 3. Property & Flatmate Discovery Grid (listings come straight after the hero) */}
+        {/* 2b. Ways to live: pinned three-chapter scene (stacked below 1024px) over real listings */}
+        <WaysToLive />
+
+        {/* 3. Property & Flatmate Discovery Grid */}
         <DiscoverySection />
 
         {/* 4. Transparent-cost, freshness badges, Rent Split & Rental Trust banner */}
         <TrustFeatures />
+
+        {/* 4b. Band of real locality names. The scroll progress bar lives inside <Navbar />. */}
+        <LocalityMarquee />
 
         {/* 5. Our Founders & Mission Section */}
         <OurFounders />

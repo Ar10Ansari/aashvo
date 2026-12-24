@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 export interface UseDialogOptions {
   /** Whether the dialog is showing. Defaults to true, for dialogs that mount only while open. */
@@ -134,10 +134,125 @@ function removeDialog(entry: DialogEntry): void {
   if (stack.length === 0) window.removeEventListener('keydown', handleKeyDown);
 }
 
+/** Length of the closing phase; handed to the "dialog motion" block in index.css as --dialog-exit. */
+export const DIALOG_EXIT_MS = 240;
+
+/** True when the owner already animated the element out (framer-motion leaves opacity inline). */
+function fadedOut(el: HTMLElement): boolean {
+  return el.style.opacity !== '' && Number(el.style.opacity) < 1;
+}
+
+/** True only when the browser positively reports that motion is welcome. */
+function motionAllowed(): boolean {
+  if (typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: no-preference)').matches === true;
+}
+
+/** Child indexes leading from `root` down to `el`, or null when `el` is not inside it. */
+function pathFrom(root: Element, el: Element): number[] | null {
+  const path: number[] = [];
+  for (let node = el; node !== root;) {
+    const parent = node.parentElement;
+    if (!parent) return null;
+    path.unshift(Array.prototype.indexOf.call(parent.children, node));
+    node = parent;
+  }
+  return path;
+}
+
+/**
+ * A sheet is a panel that sits on the bottom edge of a phone screen. Measured from layout
+ * offsets, which ignore the transform of an entrance animation still in flight.
+ */
+function isSheet(panel: HTMLElement): boolean {
+  if (window.innerWidth >= 640) return false;
+  let bottom = panel.offsetHeight;
+  for (let el: Element | null = panel; el instanceof HTMLElement; el = el.offsetParent) {
+    bottom += el.offsetTop;
+  }
+  return bottom >= window.innerHeight - 1;
+}
+
+function follow(root: Element, path: number[]): Element | null {
+  let node: Element | null = root;
+  for (const index of path) node = node?.children[index] ?? null;
+  return node;
+}
+
+/**
+ * Attributes a copy must not carry: they would duplicate ids, or let a selector or a label
+ * lookup land on the copy instead of the live page. State attributes (aria-selected,
+ * aria-expanded and the like) stay, because styles key off them; the copy as a whole is
+ * aria-hidden and inert, so none of them reaches assistive tech.
+ */
+const GHOST_STRIP = [
+  'id',
+  'data-testid',
+  'role',
+  'name',
+  'for',
+  'tabindex',
+  'autofocus',
+  'aria-modal',
+  'aria-label',
+  'aria-labelledby',
+  'aria-describedby',
+  'aria-controls',
+];
+
+interface ExitSnapshot {
+  layer: HTMLElement;
+  host: Element | null;
+  panel: HTMLElement;
+  sheet: boolean;
+  scrolls: Map<Element, number>;
+}
+
+/**
+ * Closing phase. Modals unmount the moment they are told to close, so the exit plays on a
+ * lifeless copy of the overlay: no ids, roles or handlers, hidden from assistive tech and
+ * from the pointer. index.css animates it; `done` runs once the copy is gone.
+ */
+function playExit({ layer, host, panel, sheet, scrolls }: ExitSnapshot, done: () => void): void {
+  const ghost = layer.cloneNode(true) as HTMLElement;
+  const ghostPanel = follow(ghost, pathFrom(layer, panel) ?? []) ?? ghost;
+  for (const el of [ghost, ...Array.from(ghost.querySelectorAll('*'))]) {
+    for (const name of GHOST_STRIP) el.removeAttribute(name);
+    // Already decoded for the original; a lazy copy could paint blank for a frame.
+    if (el instanceof HTMLImageElement) el.loading = 'eager';
+    // A copied frame would load its page again, and copied media would start playing.
+    if (el instanceof HTMLIFrameElement) {
+      el.removeAttribute('src');
+      el.removeAttribute('srcdoc');
+    }
+    if (el instanceof HTMLMediaElement) el.removeAttribute('autoplay');
+  }
+  ghost.style.setProperty('--dialog-exit', `${DIALOG_EXIT_MS}ms`);
+  ghost.setAttribute('data-dialog-ghost', sheet ? 'sheet' : '');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.setAttribute('inert', '');
+  ghostPanel.setAttribute('data-state', 'closing');
+  (host?.isConnected ? host : document.body).appendChild(ghost);
+  // A copy starts scrolled to the top; put every scroller back where the reader left it.
+  for (const [el, top] of scrolls) {
+    const path = pathFrom(layer, el);
+    const twin = path && follow(ghost, path);
+    if (twin) twin.scrollTop = top;
+  }
+  window.setTimeout(() => {
+    ghost.remove();
+    done();
+  }, DIALOG_EXIT_MS);
+}
+
 /**
  * Modal behaviour for an overlay panel. While `open` it locks page scroll (ref-counted,
  * so stacked dialogs release it together), moves focus into the panel, keeps Tab inside
  * it, lets Escape close only the top dialog, and returns focus to the opener on close.
+ *
+ * Closing is immediate for the app: `onClose`, focus return and the stack all settle at
+ * once, however the dialog was dismissed (Escape, backdrop, a close button). What lingers
+ * for DIALOG_EXIT_MS is a visual closing phase, skipped when reduced motion is requested.
  *
  * Give the panel `role="dialog"`, `aria-modal="true"` and a label; pass its ref here.
  */
@@ -152,13 +267,26 @@ export function useDialog(
     latest.current = { onClose, closeOnEscape, initialFocusRef };
   });
 
+  // Before the first paint, so a sheet starts on its own entrance (index.css) instead of
+  // starting the default one and switching part-way.
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel || !isSheet(panel)) return;
+    panel.setAttribute('data-dialog-sheet', '');
+    return () => panel.removeAttribute('data-dialog-sheet');
+  }, [open, ref]);
+
   useEffect(() => {
     if (!open) return;
     const active = document.activeElement;
     const opener = active instanceof HTMLElement && active !== document.body ? active : null;
+    let measureSheet = () => {};
     const entry: DialogEntry = {
       panel: () => ref.current,
-      close: () => latest.current.onClose?.(),
+      close: () => {
+        measureSheet();
+        latest.current.onClose?.();
+      },
       closeOnEscape: () => latest.current.closeOnEscape,
     };
     pushDialog(entry);
@@ -166,6 +294,25 @@ export function useDialog(
     const restoreLayer = raiseAboveOpenDialogs(entry);
 
     const panel = ref.current;
+    // What the closing phase needs, gathered while the overlay is still in the page: once
+    // it unmounts it has no layout left to measure.
+    const layer = layerOf(panel) ?? panel;
+    const host = layer?.parentElement ?? null;
+    // Only an overlay gets a closing phase: a copy of an in-flow panel would shift the page.
+    const floating = layer ? /^(fixed|absolute)$/.test(getComputedStyle(layer).position) : false;
+    const scrolls = new Map<Element, number>();
+    let sheet = false;
+    measureSheet = () => {
+      if (panel) sheet = isSheet(panel);
+    };
+    const trackScroll = (event: Event) => {
+      const el = event.target;
+      if (el instanceof Element) scrolls.set(el, el.scrollTop);
+    };
+    measureSheet();
+    layer?.addEventListener('scroll', trackScroll, { capture: true, passive: true });
+    layer?.addEventListener('pointerdown', measureSheet, { capture: true, passive: true });
+
     let addedTabIndex = false;
     if (panel) {
       panel.setAttribute('data-dialog-panel', '');
@@ -180,7 +327,17 @@ export function useDialog(
 
     return () => {
       removeDialog(entry);
-      unlockScroll();
+      layer?.removeEventListener('scroll', trackScroll, { capture: true });
+      layer?.removeEventListener('pointerdown', measureSheet, { capture: true });
+      // The overlay left the page with its component: play the exit on a copy, and keep the
+      // page locked until the copy has gone so a returning scrollbar cannot nudge the fade.
+      // An overlay that is still in the page closes itself (or is animated by its owner).
+      const gone = panel && layer && floating && !layer.isConnected;
+      if (gone && !fadedOut(layer) && !fadedOut(panel) && motionAllowed()) {
+        playExit({ layer, host, panel, sheet, scrolls }, unlockScroll);
+      } else {
+        unlockScroll();
+      }
       restoreLayer();
       if (panel) {
         panel.removeAttribute('data-dialog-panel');

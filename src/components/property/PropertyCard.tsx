@@ -7,7 +7,7 @@ import {
   formatRoomType,
 } from '../../utils/formatters';
 import { toOptimizedImageUrl, toOptimizedSrcSet } from '../../utils/mediaUrl';
-import { Bookmark, Scale, Check, ImageOff } from 'lucide-react';
+import { Bookmark, Scale, Check, ImageOff, MapPin } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { savedService } from '../../services/savedService';
 
@@ -15,6 +15,9 @@ interface PropertyCardProps {
   property: Property;
   onSelect: (property: Property) => void;
 }
+
+const BADGE =
+  'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption font-semibold';
 
 export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }) => {
   const { currentUser, showToast, comparedPropertyIds, toggleCompareProperty } = useApp();
@@ -97,7 +100,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
             alt={property.title}
             loading="lazy"
             decoding="async"
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover motion-safe:transition-transform motion-safe:duration-700 ease-apple motion-safe:group-hover:scale-[1.04]"
             onError={() => setImgFailed(true)}
           />
         ) : (
@@ -107,7 +110,15 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
           </div>
         )}
 
-        {/* The only overlay on the photo: save (44x44px target) */}
+        {/* Soft gradient that seats the photo on the card; decorative, never over text */}
+        {imageSrc && !imgFailed && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-forest-950/35 to-transparent"
+          />
+        )}
+
+        {/* The only control on the photo: save (44x44px target) */}
         <button
           type="button"
           onClick={handleToggleSave}
@@ -127,8 +138,35 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
       {/* Card Content */}
       <div className="p-5 flex-1 flex flex-col justify-between gap-5">
         <div>
-          <p className="text-footnote text-charcoal-500 truncate">
-            {property.locality}, {property.city} · {formatRoomType(property.roomType)}
+          {/* The one badge row, under the photo: freshness, provider, meals */}
+          <ul className="mb-3 flex flex-wrap gap-1 motion-safe:transition-transform motion-safe:duration-300 ease-apple motion-safe:group-hover:translate-x-1">
+            <li
+              className={`${BADGE} ${
+                freshness.isFresh
+                  ? 'border-success/20 bg-success/5 text-success'
+                  : 'border-charcoal-900/10 bg-ivory-100 text-charcoal-800'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${freshness.isFresh ? 'bg-success' : 'bg-charcoal-300'}`}
+              />
+              {freshness.label}
+            </li>
+            <li className={`${BADGE} border-forest-700/20 bg-forest-50 text-forest-800`}>
+              {isFamilyStay ? 'Resident Family' : provider.label}
+            </li>
+            {mealsLabel && (
+              <li className={`${BADGE} border-sand-500/30 bg-sand-100 text-charcoal-900`}>
+                {mealsLabel}
+              </li>
+            )}
+          </ul>
+          <p className="flex items-center gap-1.5 text-footnote text-charcoal-500">
+            <MapPin aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
+              {property.locality}, {property.city} · {formatRoomType(property.roomType)}
+            </span>
           </p>
 
           <h3 className="mt-1 font-serif text-xl font-semibold text-ink line-clamp-1">
@@ -145,21 +183,6 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
 
           <p className="mt-1.5 text-sm text-charcoal-500 line-clamp-2 leading-relaxed">
             {property.description}
-          </p>
-
-          {/* Freshness, provider and meals as plain text: nothing but Save sits on the photo */}
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-charcoal-500">
-            <span className={freshness.isFresh ? 'font-medium text-success' : undefined}>
-              {freshness.label}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{isFamilyStay ? 'Resident Family' : provider.label}</span>
-            {mealsLabel && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{mealsLabel}</span>
-              </>
-            )}
           </p>
         </div>
 
@@ -200,7 +223,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect }
             className={`relative z-10 min-h-[44px] px-3.5 rounded-full text-footnote font-semibold border inline-flex items-center gap-1.5 press-scale shrink-0 ${
               isCompared
                 ? 'bg-forest-800 text-ivory-50 border-forest-800'
-                : 'bg-surface text-charcoal-800 border-charcoal-900/10 hover:border-forest-700'
+                : 'bg-surface text-charcoal-800 border-charcoal-900/10 hover:border-forest-700 hover:bg-forest-50 hover:text-forest-900 transition-colors duration-200'
             }`}
             aria-pressed={isCompared}
           >
