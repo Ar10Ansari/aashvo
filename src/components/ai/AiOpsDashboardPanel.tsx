@@ -56,8 +56,9 @@ export const AiOpsDashboardPanel: React.FC<AiOpsDashboardPanelProps> = ({ onNoti
             <Activity className="w-4 h-4 text-forest-800" />
             <span>AI Observability, Cost &amp; Safety Telemetry (Last 24h)</span>
           </h3>
-          <p className="text-[11px] text-charcoal-500">
-            Tracks Gemini / fallback usage, pgvector chunk count, prompt injection defense blocks, and pending HITL approvals.
+          <p className="text-caption text-charcoal-500">
+            Tracks Gemini / fallback usage, pgvector chunk count, prompt injection defense blocks,
+            and pending HITL approvals.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -93,23 +94,27 @@ export const AiOpsDashboardPanel: React.FC<AiOpsDashboardPanelProps> = ({ onNoti
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-2xl border border-charcoal-200 bg-white p-3.5">
-              <span className="text-[11px] text-charcoal-500 block">Requests (24h)</span>
-              <span className="text-xl font-bold text-charcoal-900">{metrics.totalRequests24h}</span>
+              <span className="text-caption text-charcoal-500 block">Requests (24h)</span>
+              <span className="text-xl font-bold text-charcoal-900">
+                {metrics.totalRequests24h}
+              </span>
             </div>
             <div className="rounded-2xl border border-charcoal-200 bg-white p-3.5">
-              <span className="text-[11px] text-charcoal-500 block">Avg / p95 Latency</span>
+              <span className="text-caption text-charcoal-500 block">Avg / p95 Latency</span>
               <span className="text-xl font-bold text-charcoal-900">
                 {metrics.avgLatencyMs}ms / {metrics.p95LatencyMs}ms
               </span>
             </div>
             <div className="rounded-2xl border border-charcoal-200 bg-white p-3.5">
-              <span className="text-[11px] text-charcoal-500 block">Estimated Cost</span>
+              <span className="text-caption text-charcoal-500 block">Estimated Cost</span>
               <span className="text-xl font-bold text-forest-800">
                 ${metrics.totalEstimatedCostUsd.toFixed(4)}
               </span>
             </div>
             <div className="rounded-2xl border border-charcoal-200 bg-white p-3.5">
-              <span className="text-[11px] text-charcoal-500 block">Injection Blocks / Pending HITL</span>
+              <span className="text-caption text-charcoal-500 block">
+                Injection Blocks / Pending HITL
+              </span>
               <span className="text-xl font-bold text-amber-700">
                 {metrics.injectionBlockedCount} / {metrics.pendingApprovalCount}
               </span>
@@ -120,7 +125,9 @@ export const AiOpsDashboardPanel: React.FC<AiOpsDashboardPanelProps> = ({ onNoti
             <div className="rounded-2xl border border-charcoal-200 bg-white p-4 space-y-2 text-xs">
               <span className="font-bold text-charcoal-900 block">By AI Capability</span>
               {metrics.byFeature.length === 0 ? (
-                <p className="text-charcoal-500 text-[11px]">No AI events recorded in the last 24 hours.</p>
+                <p className="text-charcoal-500 text-caption">
+                  No AI events recorded in the last 24 hours.
+                </p>
               ) : (
                 <div className="space-y-1.5">
                   {metrics.byFeature.map((row) => (
@@ -148,7 +155,9 @@ export const AiOpsDashboardPanel: React.FC<AiOpsDashboardPanelProps> = ({ onNoti
               </p>
               <p className="text-charcoal-600">
                 FastAPI AI Sidecar:{' '}
-                <strong>{metrics.aiSidecarReachable ? 'Connected' : 'Postgres Fallback Mode'}</strong>
+                <strong>
+                  {metrics.aiSidecarReachable ? 'Connected' : 'Postgres Fallback Mode'}
+                </strong>
               </p>
             </div>
           </div>

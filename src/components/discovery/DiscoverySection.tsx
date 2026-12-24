@@ -1,15 +1,20 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useId } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { PropertyCard } from '../property/PropertyCard';
-import { PropertyFilters } from '../property/PropertyFilters';
+import {
+  PropertyFilters,
+  BUDGET_NO_CAP,
+  ALL_LOCALITIES,
+  FILTER_FIELD_CLASS,
+  FILTER_LABEL_CLASS,
+} from '../property/PropertyFilters';
 import { FlatmateCard } from '../flatmate/FlatmateCard';
 import {
   Users,
   UtensilsCrossed,
   Building2,
   RotateCcw,
-  HeartHandshake,
   AlertCircle,
   Sparkles,
   PlusCircle,
@@ -18,8 +23,93 @@ import {
   X,
 } from 'lucide-react';
 import { FoodHabit, MealsOffered, RoomType } from '../../types';
-import { ScrollReveal } from '../motion/MotionPrimitives';
 import { AskAashvoAiPanel } from '../ai/AskAashvoAiPanel';
+
+/** "Sector 54 (Golf Course Rd), Gurugram" matches a listing or profile in "Sector 54". */
+function matchesLocality(candidate: string, selected: string): boolean {
+  const wanted = selected
+    .split(',')[0]
+    .replace(/\s*\(.*?\)/g, '')
+    .trim();
+  if (!wanted || !candidate.trim()) return false;
+  // Whole words, and only the selected name inside the listing's: "Sector 5" is not
+  // "Sector 54", and a listing in plain "DLF" is not offered for "DLF Phase 2".
+  const words = (text: string) =>
+    ` ${text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()} `;
+  return words(candidate).includes(words(wanted));
+}
+
+/** Results shown before the assistant and the Connect banner: one full desktop row. */
+const FIRST_ROW = 3;
+
+const canMatchMedia = () => typeof window.matchMedia === 'function';
+
+/** True while the results grid is two columns wide (see PROPERTY_GRID and FLATMATE_GRID). */
+function useTwoColumnGrid(isFlatmatesGrid: boolean): boolean {
+  const query = `(min-width: ${isFlatmatesGrid ? 640 : 768}px) and (max-width: 1023.98px)`;
+  // Read once up front so a tablet's first paint already has the full rows.
+  const [matches, setMatches] = useState(() => canMatchMedia() && window.matchMedia(query).matches);
+  useEffect(() => {
+    if (!canMatchMedia()) return;
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
+const PROPERTY_GRID = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6';
+// Three columns at lg (not four) so a flatmate's name fits on its line.
+const FLATMATE_GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6';
+
+const SKELETON_CARD =
+  'bg-surface rounded-2xl overflow-hidden border border-charcoal-900/10 shadow-soft';
+const BONE = 'rounded bg-ivory-200';
+
+/** Mirrors PropertyCard: full-bleed 4:3 photo, three text lines, price row with a pill. */
+const PropertyCardSkeleton: React.FC = () => (
+  <div className={SKELETON_CARD}>
+    <div className="aspect-[4/3] w-full bg-ivory-200" />
+    <div className="p-5">
+      <div className={`${BONE} h-3 w-1/2`} />
+      <div className={`${BONE} h-5 w-3/4 mt-2.5`} />
+      <div className={`${BONE} h-3 w-full mt-3`} />
+      <div className={`${BONE} h-3 w-2/3 mt-2`} />
+      <div className="mt-6 pt-4 border-t border-charcoal-900/10 flex items-end justify-between">
+        <div className={`${BONE} h-8 w-28`} />
+        <div className="h-11 w-24 rounded-full bg-ivory-200" />
+      </div>
+    </div>
+  </div>
+);
+
+/** Mirrors FlatmateCard: avatar with name lines, three body lines, budget row with a pill. */
+const FlatmateCardSkeleton: React.FC = () => (
+  <div className={SKELETON_CARD}>
+    <div className="p-5 pb-0 flex items-start gap-3">
+      <div className="w-14 h-14 rounded-2xl bg-ivory-200 shrink-0" />
+      <div className="flex-1 pt-1">
+        <div className={`${BONE} h-5 w-2/3`} />
+        <div className={`${BONE} h-3 w-1/2 mt-2`} />
+        <div className={`${BONE} h-3 w-1/3 mt-2`} />
+      </div>
+    </div>
+    <div className="p-5">
+      <div className={`${BONE} h-3 w-2/3`} />
+      <div className={`${BONE} h-3 w-full mt-3`} />
+      <div className={`${BONE} h-3 w-3/4 mt-2`} />
+      <div className="mt-6 pt-4 border-t border-charcoal-900/10 flex items-center justify-between">
+        <div className={`${BONE} h-8 w-28`} />
+        <div className="h-11 w-28 rounded-full bg-ivory-200" />
+      </div>
+    </div>
+  </div>
+);
 
 export const DiscoverySection: React.FC = () => {
   const {
@@ -47,11 +137,13 @@ export const DiscoverySection: React.FC = () => {
   // Local filter states for Family Stays & Flatmates
   const [selectedMealFilter, setSelectedMealFilter] = useState<MealsOffered | 'all'>('all');
   const [selectedFoodHabit, setSelectedFoodHabit] = useState<FoodHabit | 'all'>('all');
-  const [flatmateRoomStatus, setFlatmateRoomStatus] = useState<'all' | 'has_room' | 'needs_room'>('all');
+  const [flatmateRoomStatus, setFlatmateRoomStatus] = useState<'all' | 'has_room' | 'needs_room'>(
+    'all',
+  );
 
   // Filter properties logic (memoized to eliminate redundant renders)
   const filteredProperties = useMemo(() => {
-    return properties.filter(prop => {
+    return properties.filter((prop) => {
       if (prop.status !== 'active') return false;
 
       if (activeTab === 'family_stays') {
@@ -74,30 +166,43 @@ export const DiscoverySection: React.FC = () => {
           prop.locality.toLowerCase().includes(q) ||
           prop.city.toLowerCase().includes(q) ||
           prop.description.toLowerCase().includes(q) ||
-          prop.amenities.some(a => a.toLowerCase().includes(q));
+          prop.amenities.some((a) => a.toLowerCase().includes(q));
         if (!match) return false;
       }
 
-      if (filters.locality && filters.locality !== 'All Localities') {
-        const cleanLoc = filters.locality.split(',')[0].trim();
-        if (!prop.locality.toLowerCase().includes(cleanLoc.toLowerCase())) {
+      if (filters.locality && filters.locality !== ALL_LOCALITIES) {
+        if (!matchesLocality(prop.locality, filters.locality)) {
           return false;
         }
       }
 
-      if (activeTab !== 'family_stays' && activeTab !== 'entire_flats' && filters.roomType && filters.roomType !== 'all') {
+      if (
+        activeTab !== 'family_stays' &&
+        activeTab !== 'entire_flats' &&
+        filters.roomType &&
+        filters.roomType !== 'all'
+      ) {
         if (prop.roomType !== filters.roomType) return false;
       }
 
-      if (filters.furnishing && filters.furnishing !== 'all' && prop.furnishing !== filters.furnishing) {
+      if (
+        filters.furnishing &&
+        filters.furnishing !== 'all' &&
+        prop.furnishing !== filters.furnishing
+      ) {
         return false;
       }
 
-      if (filters.providerType && filters.providerType !== 'all' && prop.providerType !== filters.providerType) {
+      if (
+        filters.providerType &&
+        filters.providerType !== 'all' &&
+        prop.providerType !== filters.providerType
+      ) {
         return false;
       }
 
-      if (prop.rent > filters.maxBudget) {
+      // The slider's top stop is "no limit", so it never hides pricier listings.
+      if (filters.maxBudget < BUDGET_NO_CAP && prop.rent > filters.maxBudget) {
         return false;
       }
 
@@ -107,13 +212,13 @@ export const DiscoverySection: React.FC = () => {
 
   // Filter flatmates logic (memoized to eliminate redundant renders)
   const filteredFlatmates = useMemo(() => {
-    return flatmates.filter(mate => {
+    return flatmates.filter((mate) => {
       if (filters.searchQuery) {
         const q = filters.searchQuery.toLowerCase();
         const match =
           mate.name.toLowerCase().includes(q) ||
           mate.occupation.toLowerCase().includes(q) ||
-          mate.targetLocalities.some(l => l.toLowerCase().includes(q)) ||
+          mate.targetLocalities.some((l) => l.toLowerCase().includes(q)) ||
           mate.bio.toLowerCase().includes(q);
         if (!match) return false;
       }
@@ -125,7 +230,12 @@ export const DiscoverySection: React.FC = () => {
       if (flatmateRoomStatus === 'has_room' && !mate.hasRoom) return false;
       if (flatmateRoomStatus === 'needs_room' && mate.hasRoom) return false;
 
-      if (mate.budgetMax > filters.maxBudget) {
+      // Locality applies to profiles too, so "No flatmates in {locality}" is true when shown.
+      if (filters.locality && filters.locality !== ALL_LOCALITIES) {
+        if (!mate.targetLocalities.some((l) => matchesLocality(l, filters.locality))) return false;
+      }
+
+      if (filters.maxBudget < BUDGET_NO_CAP && mate.budgetMax > filters.maxBudget) {
         return false;
       }
 
@@ -151,10 +261,16 @@ export const DiscoverySection: React.FC = () => {
   // A load that is still running or that failed must never read as "0 results":
   // counts are shown only once the matching resource has actually loaded.
   const isFlatmatesTab = activeTab === 'flatmates';
+  // Two columns hold two full rows; three cards there would leave the third alone on a row.
+  const firstRow = useTwoColumnGrid(isFlatmatesTab) ? 4 : FIRST_ROW;
   const flatmateCountKnown = !isLoadingData && !dataLoadFailures.flatmates;
   const propertyCountKnown = !isLoadingData && !dataLoadFailures.properties;
-  const activeTabLoadFailed = isFlatmatesTab ? dataLoadFailures.flatmates : dataLoadFailures.properties;
-  const activeTabHasResults = isFlatmatesTab ? filteredFlatmates.length > 0 : filteredProperties.length > 0;
+  const activeTabLoadFailed = isFlatmatesTab
+    ? dataLoadFailures.flatmates
+    : dataLoadFailures.properties;
+  const activeTabHasResults = isFlatmatesTab
+    ? filteredFlatmates.length > 0
+    : filteredProperties.length > 0;
   // The error state replaces the empty state whenever the active tab has nothing to show because its load failed.
   const showLoadErrorState = !isLoadingData && activeTabLoadFailed && !activeTabHasResults;
   // Partial success: the active tab still has results, so keep it usable and surface the failure as a notice.
@@ -183,272 +299,187 @@ export const DiscoverySection: React.FC = () => {
     }
   };
 
+  const isFlatsTab = activeTab === 'entire_flats' || activeTab === 'places';
+  const showResults = !isLoadingData && !showLoadErrorState;
+  // A count is shown only once its resource has loaded: a failed load never reads as "(0)".
+  const tabs = [
+    {
+      id: 'flatmates' as const,
+      label: 'Flatmates',
+      count: flatmateCountKnown ? flatmates.length : null,
+      icon: Users,
+    },
+    {
+      id: 'family_stays' as const,
+      label: 'Family Stays',
+      count: propertyCountKnown ? familyStayCount : null,
+      icon: UtensilsCrossed,
+    },
+    {
+      id: 'entire_flats' as const,
+      label: 'Entire Flats',
+      count: propertyCountKnown ? entireFlatCount : null,
+      icon: Building2,
+    },
+  ];
+  const resetTabFilters = () => {
+    setSelectedMealFilter('all');
+    setSelectedFoodHabit('all');
+    setFlatmateRoomStatus('all');
+  };
+  const hasLocality = Boolean(filters.locality) && filters.locality !== ALL_LOCALITIES;
+  const fieldId = useId();
+
   return (
-    <section id="discovery-section" className="py-14 sm:py-20 lg:py-24 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-20">
-      {/* Section Header & Apple Segmented Tab Switcher */}
-      <ScrollReveal>
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-9 pb-6 border-b border-charcoal-900/[0.08] gap-5">
-          <div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-forest-700 block mb-2.5">
-              {activeTab === 'flatmates' && 'Flatmates & Shared Rooms'}
-              {activeTab === 'family_stays' && 'Family Stays • Home Meals'}
-              {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent Flats'}
-            </span>
-
-            <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-charcoal-900 tracking-[-0.025em]">
-              {activeTab === 'flatmates' && 'Find compatible flatmates.'}
-              {activeTab === 'family_stays' && 'Family stays with home meals.'}
-              {(activeTab === 'entire_flats' || activeTab === 'places') && 'Independent flats & apartments.'}
-            </h2>
-
-            <p className="text-sm text-charcoal-600 mt-2 max-w-xl leading-relaxed">
-              {activeTab === 'flatmates' &&
-                'Connect directly with students and professionals seeking shared rooms or looking to team up.'}
-              {activeTab === 'family_stays' &&
-                'Private and shared rooms in resident family homes with verified hosts and home-cooked meal options.'}
-              {(activeTab === 'entire_flats' || activeTab === 'places') &&
-                'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
-            </p>
-          </div>
-
-          {/* Apple Segmented Control Switcher (Smooth sliding dark-forest pill backdrop) */}
-          <div className="flex flex-wrap items-center bg-charcoal-900/[0.05] p-1 rounded-2xl sm:rounded-full gap-1 self-start lg:self-end">
-            {(
-              [
-                {
-                  id: 'flatmates' as const,
-                  label: flatmateCountKnown ? `Flatmates (${flatmates.length})` : 'Flatmates',
-                  icon: Users,
-                },
-                {
-                  id: 'family_stays' as const,
-                  label: propertyCountKnown ? `Family Stays (${familyStayCount})` : 'Family Stays',
-                  icon: UtensilsCrossed,
-                },
-                {
-                  id: 'entire_flats' as const,
-                  label: propertyCountKnown ? `Entire Flats (${entireFlatCount})` : 'Entire Flats',
-                  icon: Building2,
-                },
-              ]
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const isSelected =
-                tab.id === 'entire_flats'
-                  ? activeTab === 'entire_flats' || activeTab === 'places'
-                  : activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`relative min-h-[40px] sm:min-h-[44px] flex items-center space-x-2 px-4 py-2 rounded-xl sm:rounded-full text-xs font-semibold transition-colors duration-200 z-10 whitespace-nowrap press-scale ${
-                    isSelected
-                      ? 'text-ivory-50'
-                      : 'text-charcoal-700 hover:text-charcoal-900'
-                  }`}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="discoveryTabHighlight"
-                      transition={
-                        shouldReduceMotion
-                          ? { duration: 0 }
-                          : { type: 'spring', stiffness: 400, damping: 34 }
-                      }
-                      className="absolute inset-0 rounded-xl sm:rounded-full bg-forest-800 -z-10 shadow-2xs"
-                    />
-                  )}
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-sand-300' : 'text-forest-700'}`} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+    <section
+      id="discovery-section"
+      className="max-w-7xl mx-auto px-5 sm:px-8 py-16 sm:py-24 scroll-mt-20"
+    >
+      {/* Compact header: title, then tabs in one row, so listings start on the first screen */}
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 lg:gap-8 mb-4">
+        <div className="min-w-0">
+          <h2 className="font-serif text-title font-semibold text-ink">
+            {activeTab === 'flatmates' && 'Find compatible flatmates.'}
+            {activeTab === 'family_stays' && 'Family stays with home meals.'}
+            {isFlatsTab && 'Independent flats & apartments.'}
+          </h2>
+          <p className="hidden sm:block mt-2 text-base text-charcoal-500 max-w-xl">
+            {activeTab === 'flatmates' &&
+              'Connect directly with students and professionals seeking shared rooms or looking to team up.'}
+            {activeTab === 'family_stays' &&
+              'Private and shared rooms in resident family homes with verified hosts and home-cooked meal options. Only families living on premise are eligible.'}
+            {isFlatsTab &&
+              'Independent 1BHK, 2BHK, and studio flats with itemized costs and zero broker markup.'}
+          </p>
         </div>
-      </ScrollReveal>
-
-      {/* Ask Aashvo AI Grounded Semantic Search & Policy Assistant */}
-      <AskAashvoAiPanel
-        properties={properties}
-        activeTab={activeTab}
-        maxRent={filters.maxBudget > 0 ? filters.maxBudget : undefined}
-        mealsOffered={selectedMealFilter}
-        roomType={
-          filters.roomType === 'private_room' ||
-          filters.roomType === 'shared_room' ||
-          filters.roomType === 'entire_flat'
-            ? (filters.roomType as RoomType)
-            : 'all'
-        }
-        onSelectProperty={setSelectedProperty}
-      />
-
-      {/* Side-by-Side Comparison Floating Bar (Appears dynamically when 1+ properties shortlisted for compare) */}
-      {compareCount > 0 && (
-        <div className="mb-6 bg-forest-900 text-white rounded-2xl p-3.5 sm:p-4 border border-forest-700 shadow-lg flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center space-x-2.5 text-xs sm:text-sm font-semibold">
-            <Scale className="w-4 h-4 text-sand-300 shrink-0" />
-            <span>{compareCount} listing{compareCount > 1 ? 's' : ''} selected for side-by-side comparison</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={() => setIsCompareModalOpen?.(true)}
-              className="min-h-[44px] px-4 py-2 rounded-full bg-sand-300 hover:bg-sand-200 text-forest-950 font-bold text-xs press-scale transition-all"
-            >
-              Compare Now
-            </button>
-            <button
-              type="button"
-              onClick={() => clearCompareProperties?.()}
-              aria-label="Clear compared listings"
-              className="min-w-[44px] min-h-[44px] p-2 rounded-full bg-forest-800 hover:bg-forest-700 text-ivory-100 flex items-center justify-center press-scale transition-all"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Category-Specific Sub-filter bars */}
-      {activeTab === 'family_stays' && (
-        <div className="mb-6 bg-white rounded-2xl p-4 border border-charcoal-200/70 shadow-sm flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-charcoal-700 flex items-center space-x-1.5 mr-2">
-              <UtensilsCrossed className="w-3.5 h-3.5 text-forest-700" />
-              <span>Meal Options:</span>
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All Family Stays' },
-                  { id: 'included', label: 'Meals Included in Rent' },
-                  { id: 'optional_extra', label: 'Meals Extra (Optional)' },
-                  { id: 'none', label: 'Self-Catering Only' },
-                ] as const
-              ).map(opt => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSelectedMealFilter(opt.id)}
-                  className={`min-h-[44px] text-xs px-3.5 py-2 rounded-xl font-medium transition-all press-scale ${
-                    selectedMealFilter === opt.id
-                      ? 'bg-forest-700 text-white shadow-sm'
-                      : 'bg-ivory-100 text-charcoal-800 hover:bg-ivory-200 border border-charcoal-200/50'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="text-xs text-charcoal-700 bg-sand-50 border border-sand-200 px-3 py-2 rounded-xl">
-            <strong>Resident Family Rule:</strong> Only families living on premise are eligible.
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'flatmates' && (
-        <>
-          {/* Aashvo Connect Swipe-Deck Feature Banner */}
-          <ScrollReveal>
-            <div className="mb-6 relative overflow-hidden bg-[#102219] rounded-[28px] p-6 sm:p-8 text-white shadow-apple flex flex-col md:flex-row md:items-center justify-between gap-5 border border-white/[0.08]">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sand-400/15 blur-3xl"
-              />
-              <div className="space-y-2 relative z-10">
-                <div className="inline-flex items-center space-x-1.5 text-sand-300 text-[11px] font-semibold uppercase tracking-[0.14em]">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Aashvo Connect</span>
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                  Swipe-Based Flatmate Discovery & Mutual Matching
-                </h3>
-                <p className="text-xs sm:text-sm text-ivory-200/85 max-w-xl leading-relaxed">
-                  Compare 7-dimension compatibility (budget, location, lifestyle, food, sleep, move-in date, shared interests) and match before chatting. Direct profile inquiries remain available below.
-                </p>
-              </div>
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-charcoal-900/5 lg:shrink-0">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isSelected = tab.id === 'entire_flats' ? isFlatsTab : activeTab === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => openConnectModal()}
-                className="relative z-10 min-h-[46px] px-6 py-3 rounded-full bg-sand-300 text-forest-950 font-semibold text-xs sm:text-sm hover:bg-sand-200 shadow-sm press-scale transition-[background-color,transform] duration-200 self-start md:self-center flex items-center space-x-2 flex-shrink-0"
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={isSelected}
+                className={`relative z-10 min-h-[44px] px-2 sm:px-4 py-1.5 rounded-xl flex flex-col sm:flex-row items-center justify-center gap-x-1.5 text-caption sm:text-footnote font-semibold whitespace-nowrap transition-colors duration-200 ${
+                  isSelected ? 'text-ivory-50' : 'text-charcoal-800 hover:text-ink'
+                }`}
               >
-                <Sparkles className="w-4 h-4 text-forest-950" />
-                <span>Launch Aashvo Connect</span>
+                {isSelected && (
+                  <motion.span
+                    layoutId="discoveryTabHighlight"
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                    }
+                    className="absolute inset-0 rounded-xl bg-forest-800 -z-10"
+                  />
+                )}
+                <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>{' '}
+                {tab.count !== null && (
+                  <span className="font-medium tabular-nums opacity-80">({tab.count})</span>
+                )}
               </button>
-            </div>
-          </ScrollReveal>
-
-          <div className="mb-7 bg-white rounded-[20px] p-3.5 sm:p-4 border border-charcoal-900/[0.07] shadow-2xs flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-charcoal-700 flex items-center space-x-1.5 mr-1">
-                <HeartHandshake className="w-3.5 h-3.5 text-forest-700" />
-                <span>Lifestyle Habits:</span>
-              </span>
-              <select
-                aria-label="Filter by food habit"
-                value={selectedFoodHabit}
-                onChange={e => setSelectedFoodHabit(e.target.value as FoodHabit | 'all')}
-                className="min-h-[44px] bg-ivory-100 text-xs font-medium text-charcoal-900 rounded-xl px-3.5 py-2 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-700 cursor-pointer"
-              >
-                <option value="all">Any Food Habits</option>
-                <option value="Vegetarian">Strict Vegetarian</option>
-                <option value="Non-Vegetarian">Non-Vegetarian</option>
-                <option value="Eggetarian">Eggetarian</option>
-                <option value="Vegan">Vegan</option>
-              </select>
-
-              <select
-                aria-label="Filter by room availability status"
-                value={flatmateRoomStatus}
-                onChange={e => setFlatmateRoomStatus(e.target.value as 'all' | 'has_room' | 'needs_room')}
-                className="min-h-[44px] bg-ivory-100 text-xs font-medium text-charcoal-900 rounded-xl px-3.5 py-2 border border-charcoal-200 focus:outline-none focus:ring-2 focus:ring-forest-700 cursor-pointer"
-              >
-                <option value="all">All Profiles</option>
-                <option value="has_room">Has a Vacant Room to Share</option>
-                <option value="needs_room">Seeking a Room / Team Up</option>
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedFoodHabit('all');
-                setFlatmateRoomStatus('all');
-                resetFilters();
-              }}
-              className="min-h-[44px] text-xs font-medium text-charcoal-700 hover:text-forest-800 flex items-center space-x-1.5 px-3 py-2 rounded-xl hover:bg-ivory-100 press-scale"
+            );
+          })}
+        </div>
+      </div>
+      {/* One toolbar for every tab: search always visible, fields behind "Filters" below md.
+          Not wrapped in a reveal: a transformed ancestor would trap the fixed bottom sheet. */}
+      <PropertyFilters
+        showPropertyFields={!isFlatmatesTab}
+        showRoomType={activeTab === 'places'}
+        searchPlaceholder={
+          isFlatmatesTab ? 'Search name, work or area' : 'Search area, street or amenity'
+        }
+        searchLabel={isFlatmatesTab ? 'Search flatmate profiles by name, work or area' : undefined}
+        extraActiveCount={
+          isFlatmatesTab
+            ? (selectedFoodHabit !== 'all' ? 1 : 0) + (flatmateRoomStatus !== 'all' ? 1 : 0)
+            : activeTab === 'family_stays' && selectedMealFilter !== 'all'
+              ? 1
+              : 0
+        }
+        onResetExtra={resetTabFilters}
+      >
+        {activeTab === 'family_stays' && (
+          <div>
+            <label htmlFor={`${fieldId}-meals`} className={FILTER_LABEL_CLASS}>
+              Meal options
+            </label>
+            <select
+              id={`${fieldId}-meals`}
+              value={selectedMealFilter}
+              onChange={(e) => setSelectedMealFilter(e.target.value as MealsOffered | 'all')}
+              className={FILTER_FIELD_CLASS}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Profile Filters</span>
-            </button>
+              <option value="all">All Family Stays</option>
+              <option value="included">Meals Included in Rent</option>
+              <option value="optional_extra">Meals Extra (Optional)</option>
+              <option value="none">Self-Catering Only</option>
+            </select>
           </div>
-        </>
-      )}
-
-      {/* Multi-dimensional Property Filter Bar for Family Stays & Entire Flats */}
-      {(activeTab === 'family_stays' || activeTab === 'entire_flats' || activeTab === 'places') && <PropertyFilters />}
+        )}
+        {isFlatmatesTab && (
+          <div>
+            <label htmlFor={`${fieldId}-food`} className={FILTER_LABEL_CLASS}>
+              Food habit
+            </label>
+            <select
+              id={`${fieldId}-food`}
+              value={selectedFoodHabit}
+              onChange={(e) => setSelectedFoodHabit(e.target.value as FoodHabit | 'all')}
+              className={FILTER_FIELD_CLASS}
+            >
+              <option value="all">Any Food Habits</option>
+              <option value="Vegetarian">Strict Vegetarian</option>
+              <option value="Non-Vegetarian">Non-Vegetarian</option>
+              <option value="Eggetarian">Eggetarian</option>
+              <option value="Vegan">Vegan</option>
+            </select>
+          </div>
+        )}
+        {isFlatmatesTab && (
+          <div>
+            <label htmlFor={`${fieldId}-room`} className={FILTER_LABEL_CLASS}>
+              Room availability
+            </label>
+            <select
+              id={`${fieldId}-room`}
+              value={flatmateRoomStatus}
+              onChange={(e) =>
+                setFlatmateRoomStatus(e.target.value as 'all' | 'has_room' | 'needs_room')
+              }
+              className={FILTER_FIELD_CLASS}
+            >
+              <option value="all">All Profiles</option>
+              <option value="has_room">Has a Vacant Room to Share</option>
+              <option value="needs_room">Seeking a Room / Team Up</option>
+            </select>
+          </div>
+        )}
+      </PropertyFilters>
 
       {/* Partial-Load Notice — the active tab still has results, another part of the marketplace did not load */}
       {showLoadErrorNotice && (
         <div
           role="alert"
-          className="mb-6 bg-rose-50 border border-rose-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-900"
+          className="mb-6 bg-danger/5 border border-danger/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-ink"
         >
-          <div className="flex items-start space-x-2.5">
-            <AlertCircle aria-hidden="true" className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5">
+            <AlertCircle aria-hidden="true" className="w-4 h-4 text-danger shrink-0 mt-0.5" />
             <div>
               <strong className="block font-semibold">Some results could not be loaded</strong>
-              <span className="text-rose-800">{dataLoadError}</span>
+              <span className="text-charcoal-800">{dataLoadError}</span>
             </div>
           </div>
           <button
             type="button"
             onClick={handleRetryDataLoad}
-            className="min-h-[44px] px-5 py-2.5 bg-rose-900 text-white rounded-full font-semibold hover:bg-rose-800 transition-colors self-start sm:self-center shrink-0 press-scale flex items-center space-x-1.5"
+            className="min-h-[44px] px-5 bg-ink text-ivory-50 rounded-full text-footnote font-semibold self-start sm:self-center shrink-0 press-scale flex items-center gap-1.5"
           >
             <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Retry</span>
@@ -463,7 +494,7 @@ export const DiscoverySection: React.FC = () => {
         role="region"
         aria-label={isFlatmatesTab ? 'Flatmate profiles' : 'Property listings'}
         onBlur={releaseResultsRegionFocus}
-        className="rounded-3xl focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest-700"
+        className="rounded-2xl"
       >
         {isLoadingData ? (
           <div
@@ -472,55 +503,50 @@ export const DiscoverySection: React.FC = () => {
             aria-busy="true"
             aria-label={isFlatmatesTab ? 'Loading flatmate profiles' : 'Loading verified listings'}
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-4">
-              {[1, 2, 3].map((slot) => (
-                <div
-                  key={slot}
-                  aria-hidden="true"
-                  className="bg-white rounded-3xl p-5 border border-charcoal-200/60 shadow-xs space-y-4"
-                >
-                  <div className="aspect-[4/3] w-full rounded-2xl bg-ivory-300/80 animate-pulse" />
-                  <div className="h-4 w-2/3 rounded bg-ivory-300/80 animate-pulse" />
-                  <div className="h-3 w-full rounded bg-ivory-200 animate-pulse" />
-                  <div className="flex justify-between items-center pt-3 border-t border-charcoal-100">
-                    <div className="h-6 w-24 rounded bg-ivory-300/80 animate-pulse" />
-                    <div className="w-11 h-11 rounded-full bg-ivory-300/80 animate-pulse" />
-                  </div>
-                </div>
-              ))}
+            {/* Same grid and card anatomy as the loaded tab, so nothing moves when data arrives */}
+            <div aria-hidden="true" className={isFlatmatesTab ? FLATMATE_GRID : PROPERTY_GRID}>
+              {[1, 2, 3].map((slot) =>
+                isFlatmatesTab ? (
+                  <FlatmateCardSkeleton key={slot} />
+                ) : (
+                  <PropertyCardSkeleton key={slot} />
+                ),
+              )}
             </div>
-            <p className="text-center text-xs text-charcoal-600 font-medium">
-              {isFlatmatesTab ? 'Loading flatmate profiles...' : 'Loading verified inventory across India...'}
+            <p className="mt-4 text-center text-caption text-charcoal-500">
+              {isFlatmatesTab
+                ? 'Loading flatmate profiles...'
+                : 'Loading verified inventory across India...'}
             </p>
           </div>
         ) : showLoadErrorState ? (
           /* Load-Failure State — shown instead of the empty state so an unreachable API never reads as "no results" */
           <div
             role="alert"
-            className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-rose-200 max-w-lg mx-auto shadow-card"
+            className="bg-surface rounded-3xl p-8 sm:p-12 text-center border border-danger/20 max-w-lg mx-auto shadow-soft"
           >
-            <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center mx-auto mb-4">
+            <div className="w-14 h-14 rounded-2xl bg-danger/5 text-danger flex items-center justify-center mx-auto mb-4">
               <AlertCircle aria-hidden="true" className="w-7 h-7" />
             </div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-charcoal-900 mb-2">
+            <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
               {isFlatmatesTab ? "We couldn't load flatmate profiles" : "We couldn't load listings"}
             </h3>
-            <p className="text-xs sm:text-sm text-charcoal-600 mb-6 leading-relaxed max-w-md mx-auto">
+            <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
               {dataLoadError ?? 'Check your connection or try again in a moment.'}
             </p>
             <button
               type="button"
               onClick={handleRetryDataLoad}
-              className="min-h-[44px] bg-forest-700 hover:bg-forest-800 text-white px-6 py-2.5 rounded-full text-xs font-semibold shadow-sm press-scale transition-all inline-flex items-center space-x-1.5"
+              className="min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 px-6 py-2.5 rounded-full text-footnote font-semibold press-scale inline-flex items-center gap-1.5"
             >
-              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 text-sand-300" />
+              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
               <span>Retry</span>
             </button>
           </div>
         ) : activeTab === 'flatmates' ? (
           filteredFlatmates.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {filteredFlatmates.map(flatmate => (
+            <div className={FLATMATE_GRID}>
+              {filteredFlatmates.slice(0, firstRow).map((flatmate) => (
                 <FlatmateCard
                   key={flatmate.id}
                   flatmate={flatmate}
@@ -529,42 +555,42 @@ export const DiscoverySection: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-charcoal-200/70 max-w-lg mx-auto shadow-card">
+            <div className="bg-surface rounded-3xl p-8 sm:p-12 text-center border border-charcoal-900/10 max-w-lg mx-auto shadow-soft">
               <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
                 <Users className="w-7 h-7" />
               </div>
-              <h3 className="font-serif text-xl sm:text-2xl font-bold text-charcoal-900 mb-2">
+              <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
                 {flatmates.length === 0
                   ? 'No flatmate profiles found'
-                  : filters.locality && filters.locality !== 'All Localities'
-                  ? `No flatmates in ${filters.locality} yet`
-                  : 'No matching flatmates found'}
+                  : hasLocality
+                    ? `No flatmates in ${filters.locality} yet`
+                    : 'No matching flatmates found'}
               </h3>
-              <p className="text-xs sm:text-sm text-charcoal-600 mb-6 leading-relaxed max-w-md mx-auto">
+              <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
                 {flatmates.length === 0
                   ? 'Create your profile to be discovered by compatible flatmates, or compare lifestyle habits with Aashvo Connect.'
-                  : filters.locality && filters.locality !== 'All Localities'
-                  ? 'No flatmate profiles active in this exact area yet. Try expanding your search or launch Aashvo Connect.'
-                  : "We couldn't find flatmate profiles matching your active filters. Try expanding your food preferences or resetting filters."}
+                  : hasLocality
+                    ? 'No flatmate profiles active in this exact area yet. Try expanding your search or launch Aashvo Connect.'
+                    : "We couldn't find flatmate profiles matching your active filters. Try expanding your food preferences or resetting filters."}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => openConnectModal()}
-                  className="min-h-[44px] bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-sm press-scale transition-all flex items-center space-x-1.5"
+                  className="min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 px-5 py-2.5 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-sand-300" />
+                  <Sparkles className="w-3.5 h-3.5" />
                   <span>Launch Aashvo Connect</span>
                 </button>
-                {(selectedFoodHabit !== 'all' || flatmateRoomStatus !== 'all' || (filters.locality && filters.locality !== 'All Localities')) && (
+                {/* Profiles exist, so a filter (search, budget, locality or habits) is hiding them */}
+                {flatmates.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedFoodHabit('all');
-                      setFlatmateRoomStatus('all');
+                      resetTabFilters();
                       resetFilters();
                     }}
-                    className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-xs font-semibold press-scale transition-all flex items-center space-x-1.5"
+                    className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Filters</span>
@@ -574,27 +600,23 @@ export const DiscoverySection: React.FC = () => {
             </div>
           )
         ) : filteredProperties.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {filteredProperties.map(property => (
-              <PropertyCard
-                key={property.id}
-                property={property}
-                onSelect={setSelectedProperty}
-              />
+          <div className={PROPERTY_GRID}>
+            {filteredProperties.slice(0, firstRow).map((property) => (
+              <PropertyCard key={property.id} property={property} onSelect={setSelectedProperty} />
             ))}
           </div>
         ) : (
-          <div className="bg-white rounded-3xl p-8 sm:p-12 text-center border border-charcoal-200/70 max-w-lg mx-auto shadow-card">
+          <div className="bg-surface rounded-3xl p-8 sm:p-12 text-center border border-charcoal-900/10 max-w-lg mx-auto shadow-soft">
             <div className="w-14 h-14 rounded-2xl bg-forest-50 text-forest-800 flex items-center justify-center mx-auto mb-4">
               <Home className="w-7 h-7" />
             </div>
-            <h3 className="font-serif text-xl sm:text-2xl font-bold text-charcoal-900 mb-2">
-              {properties.length === 0 || (filters.locality && filters.locality !== 'All Localities')
+            <h3 className="font-serif text-2xl font-semibold text-ink mb-2">
+              {properties.length === 0 || hasLocality
                 ? 'No listings in this area yet'
                 : 'No matching listings found'}
             </h3>
-            <p className="text-xs sm:text-sm text-charcoal-600 mb-6 leading-relaxed max-w-md mx-auto">
-              {properties.length === 0 || (filters.locality && filters.locality !== 'All Localities')
+            <p className="text-sm text-charcoal-500 mb-6 leading-relaxed max-w-md mx-auto">
+              {properties.length === 0 || hasLocality
                 ? 'Be the first to list your property with 100% zero brokerage and reach verified students and professionals.'
                 : `We couldn't find any active ${activeTab === 'family_stays' ? 'Family Stays' : 'flats'} matching your exact budget or meal options. Try adjusting your filters or list a new property.`}
             </p>
@@ -602,9 +624,9 @@ export const DiscoverySection: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsListPropertyOpen(true)}
-                className="min-h-[44px] bg-forest-700 hover:bg-forest-800 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-sm press-scale transition-all flex items-center space-x-1.5"
+                className="min-h-[44px] bg-forest-800 hover:bg-forest-900 text-ivory-50 px-5 py-2.5 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5"
               >
-                <PlusCircle className="w-3.5 h-3.5 text-sand-300" />
+                <PlusCircle className="w-3.5 h-3.5" />
                 <span>List Your Property (₹0 Fee)</span>
               </button>
               <button
@@ -613,7 +635,7 @@ export const DiscoverySection: React.FC = () => {
                   setSelectedMealFilter('all');
                   resetFilters();
                 }}
-                className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-xs font-semibold press-scale transition-all flex items-center space-x-1.5"
+                className="min-h-[44px] bg-ivory-200 hover:bg-ivory-300 text-charcoal-800 px-4 py-2.5 rounded-full text-footnote font-semibold press-scale flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset All Filters</span>
@@ -621,7 +643,102 @@ export const DiscoverySection: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Below the first row of results: the assistant and, for flatmates, Aashvo Connect */}
+        <div className={`my-8 grid gap-6 ${isFlatmatesTab ? 'lg:grid-cols-2' : ''}`}>
+          <AskAashvoAiPanel
+            properties={properties}
+            activeTab={activeTab}
+            maxRent={
+              filters.maxBudget > 0 && filters.maxBudget < BUDGET_NO_CAP
+                ? filters.maxBudget
+                : undefined
+            }
+            mealsOffered={selectedMealFilter}
+            // Room Type is only offered (and resettable) on the places tab, so a value
+            // left over from there must not steer answers on the other tabs.
+            roomType={
+              activeTab === 'places' &&
+              (filters.roomType === 'private_room' ||
+                filters.roomType === 'shared_room' ||
+                filters.roomType === 'entire_flat')
+                ? (filters.roomType as RoomType)
+                : 'all'
+            }
+            onSelectProperty={setSelectedProperty}
+          />
+          {isFlatmatesTab && (
+            <div className="on-dark bg-forest-900 text-ivory-50 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5">
+              <div>
+                <p className="text-footnote font-semibold text-sand-300">Aashvo Connect</p>
+                <h3 className="mt-1.5 font-serif text-2xl font-semibold text-ivory-50">
+                  Swipe-Based Flatmate Discovery & Mutual Matching
+                </h3>
+                <p className="mt-2 text-sm text-ivory-200 leading-relaxed">
+                  Compare 7-dimension compatibility (budget, location, lifestyle, food, sleep,
+                  move-in date, shared interests) and match before chatting. Direct profile
+                  inquiries remain available below.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openConnectModal()}
+                className="min-h-[44px] px-6 rounded-full bg-ivory-50 text-forest-900 text-sm font-semibold hover:bg-ivory-200 press-scale self-start inline-flex items-center gap-2"
+              >
+                <Sparkles aria-hidden="true" className="w-4 h-4" />
+                <span>Launch Aashvo Connect</span>
+              </button>
+            </div>
+          )}
+        </div>
+        {showResults && isFlatmatesTab && filteredFlatmates.length > firstRow && (
+          <div className={FLATMATE_GRID}>
+            {filteredFlatmates.slice(firstRow).map((flatmate) => (
+              <FlatmateCard key={flatmate.id} flatmate={flatmate} onSelect={setSelectedFlatmate} />
+            ))}
+          </div>
+        )}
+        {showResults && !isFlatmatesTab && filteredProperties.length > firstRow && (
+          <div className={PROPERTY_GRID}>
+            {filteredProperties.slice(firstRow).map((property) => (
+              <PropertyCard key={property.id} property={property} onSelect={setSelectedProperty} />
+            ))}
+          </div>
+        )}
       </div>
+      {/* Compare bar: fixed above the mobile dock, so selecting a listing never moves the grid */}
+      {compareCount > 0 && (
+        <div
+          role="group"
+          aria-label="Listing comparison"
+          className="on-dark fixed inset-x-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 z-30 mx-auto max-w-xl bg-forest-900 text-ivory-50 rounded-2xl p-2 pl-4 shadow-card flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-semibold min-w-0">
+            <Scale aria-hidden="true" className="w-4 h-4 shrink-0" />
+            <span>
+              {compareCount} listing{compareCount > 1 ? 's' : ''} selected
+              <span className="hidden sm:inline"> for side-by-side comparison</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCompareModalOpen?.(true)}
+              className="min-h-[44px] px-4 rounded-full bg-ivory-50 text-forest-900 hover:bg-ivory-200 text-footnote font-semibold press-scale"
+            >
+              Compare Now
+            </button>
+            <button
+              type="button"
+              onClick={() => clearCompareProperties?.()}
+              aria-label="Clear compared listings"
+              className="w-11 h-11 rounded-full hover:bg-forest-800 text-ivory-50 flex items-center justify-center press-scale"
+            >
+              <X aria-hidden="true" className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { APPLE_EASE } from '../motion/MotionPrimitives';
 import { useApp } from '../../context/AppContext';
+import { useDialog } from '../../hooks/useDialog';
 import { connectService } from '../../services/connectService';
 import { ConnectSwipeDeck } from './ConnectSwipeDeck';
 import { ConnectMatchesList } from './ConnectMatchesList';
@@ -13,12 +16,7 @@ import type {
   FlatmateIntention,
   ConnectDiscoverFilters,
 } from '@aashvo/contracts';
-import {
-  X,
-  Sparkles,
-  MessageSquare,
-  Sliders,
-} from 'lucide-react';
+import { X, Sparkles, MessageSquare, Sliders } from 'lucide-react';
 
 interface ConnectModalProps {
   isOpen: boolean;
@@ -39,7 +37,9 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
     openAuthModal,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'discover' | 'matches' | 'chat' | 'settings'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'discover' | 'matches' | 'chat' | 'settings'>(
+    initialTab,
+  );
 
   useEffect(() => {
     if (initialTab) {
@@ -55,28 +55,33 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
   const [discoveryHidden, setDiscoveryHidden] = useState(false);
   const [isLoadingDeck, setIsLoadingDeck] = useState(true);
   const [isLoadingMatches, setIsLoadingMatches] = useState(false);
-  const [selectedIntentionFilter, setSelectedIntentionFilter] = useState<FlatmateIntention | 'all'>('all');
+  const [selectedIntentionFilter, setSelectedIntentionFilter] = useState<FlatmateIntention | 'all'>(
+    'all',
+  );
   const [filters, setFilters] = useState<ConnectDiscoverFilters>({
     sortBy: 'compatibility',
   });
 
   // Load candidates
-  const loadCandidates = useCallback(async (customFilters?: ConnectDiscoverFilters) => {
-    setIsLoadingDeck(true);
-    try {
-      const activeFilters = customFilters || filters;
-      const params: ConnectDiscoverFilters = {
-        ...activeFilters,
-        intention: activeFilters.intention,
-      };
-      const data = await connectService.getCandidates(params);
-      setCandidates(data);
-    } catch {
-      // Handled in service fallback
-    } finally {
-      setIsLoadingDeck(false);
-    }
-  }, [filters]);
+  const loadCandidates = useCallback(
+    async (customFilters?: ConnectDiscoverFilters) => {
+      setIsLoadingDeck(true);
+      try {
+        const activeFilters = customFilters || filters;
+        const params: ConnectDiscoverFilters = {
+          ...activeFilters,
+          intention: activeFilters.intention,
+        };
+        const data = await connectService.getCandidates(params);
+        setCandidates(data);
+      } catch {
+        // Handled in service fallback
+      } finally {
+        setIsLoadingDeck(false);
+      }
+    },
+    [filters],
+  );
 
   const handleSelectIntentionFilter = (filter: FlatmateIntention | 'all') => {
     setSelectedIntentionFilter(filter);
@@ -212,26 +217,23 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
     setActiveTab('chat');
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  useDialog(panelRef, { open: isOpen, onClose });
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-scrim backdrop-blur-sm">
+      <motion.div
+        initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: APPLE_EASE }}
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="Aashvo Connect"
-        className="relative w-full max-w-2xl bg-[#F5F3ED] rounded-3xl shadow-2xl border border-charcoal-200 overflow-hidden flex flex-col h-[94vh] max-h-[820px]"
+        className="relative w-full max-w-2xl bg-canvas rounded-t-3xl sm:rounded-3xl shadow-2xl border border-charcoal-900/10 overflow-hidden flex flex-col h-[92dvh] sm:h-[94dvh] sm:max-h-[820px] pb-safe"
       >
         {/* Modal Top Header */}
         <div className="bg-white px-3 sm:px-6 py-3 sm:py-3.5 border-b border-charcoal-200/80 flex items-center justify-between flex-shrink-0 flex-wrap gap-2 sm:gap-0">
@@ -240,21 +242,23 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
               <span className="font-serif text-lg sm:text-2xl font-bold tracking-tight text-forest-700">
                 aashvo connect
               </span>
-              <span className="w-2 h-2 rounded-full bg-sand-400 inline-block" />
+              <span aria-hidden="true" className="w-2 h-2 rounded-full bg-sand-400 inline-block" />
             </div>
-            <span className="hidden sm:inline-block text-[11px] font-semibold text-charcoal-500 bg-ivory-200 px-2.5 py-0.5 rounded-full border border-charcoal-200/50">
+            <span className="hidden md:inline-block text-caption font-semibold text-charcoal-500 bg-ivory-200 px-2.5 py-0.5 rounded-full border border-charcoal-200/50">
               Co-Living Match
             </span>
           </div>
 
           {/* Tab Navigation Controls */}
-          <div className="flex items-center bg-ivory-200/90 p-1 rounded-2xl border border-charcoal-200/60 shadow-inner max-w-full overflow-x-auto no-scrollbar">
+          <div className="order-3 w-full sm:order-none sm:w-auto flex items-center bg-ivory-200/90 p-1 rounded-2xl border border-charcoal-900/10 max-w-full">
             <button
+              type="button"
               onClick={() => {
                 setActiveTab('discover');
                 setSelectedMatch(null);
               }}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              aria-pressed={activeTab === 'discover'}
+              className={`flex-1 sm:flex-none min-h-[44px] flex items-center justify-center space-x-1.5 px-3.5 sm:px-3 rounded-xl text-sm sm:text-xs font-semibold transition-colors ${
                 activeTab === 'discover'
                   ? 'bg-forest-700 text-white shadow-sm'
                   : 'text-charcoal-600 hover:text-charcoal-900'
@@ -265,11 +269,13 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 setActiveTab('matches');
                 setSelectedMatch(null);
               }}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+              aria-pressed={activeTab === 'matches' || activeTab === 'chat'}
+              className={`flex-1 sm:flex-none min-h-[44px] flex items-center justify-center space-x-1.5 px-3.5 sm:px-3 rounded-xl text-sm sm:text-xs font-semibold transition-colors ${
                 activeTab === 'matches' || activeTab === 'chat'
                   ? 'bg-forest-700 text-white shadow-sm'
                   : 'text-charcoal-600 hover:text-charcoal-900'
@@ -279,7 +285,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
               <span>Matches</span>
               {matches.length > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
+                  className={`text-caption px-1.5 rounded-full font-bold ${
                     activeTab === 'matches' || activeTab === 'chat'
                       ? 'bg-white text-forest-800'
                       : 'bg-forest-700 text-white'
@@ -291,25 +297,29 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 setActiveTab('settings');
                 setSelectedMatch(null);
               }}
               title="Visibility & Standards"
-              className={`p-1.5 rounded-xl text-xs transition-all ${
+              aria-label="Visibility & Standards"
+              aria-pressed={activeTab === 'settings'}
+              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors ${
                 activeTab === 'settings'
                   ? 'bg-forest-700 text-white shadow-sm'
                   : 'text-charcoal-600 hover:text-charcoal-900'
               }`}
             >
-              <Sliders className="w-3.5 h-3.5" />
+              <Sliders className="w-4 h-4" />
             </button>
           </div>
 
           {/* Close Button */}
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full text-charcoal-400 hover:text-charcoal-700 hover:bg-ivory-200 transition-colors focus:outline-none"
+            className="order-2 sm:order-none min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-charcoal-600 hover:text-charcoal-900 hover:bg-charcoal-100 transition-colors"
             aria-label="Close Connect"
           >
             <X className="w-5 h-5" />
@@ -384,7 +394,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
             onStartChat={handleStartChatFromMatch}
           />
         )}
-      </div>
+      </motion.div>
     </div>
   );
 };

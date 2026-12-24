@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { Property } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { useDialog } from '../../hooks/useDialog';
 import { formatINR, getFreshnessInfo, getProviderBadge } from '../../utils/formatters';
 import {
   X,
@@ -30,7 +31,8 @@ interface PropertyDetailModalProps {
 }
 
 export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ property, onClose }) => {
-  const { currentUser, submitConnectRequest, setReportingTarget, showToast, setIsCalculatorOpen } = useApp();
+  const { currentUser, submitConnectRequest, setReportingTarget, showToast, setIsCalculatorOpen } =
+    useApp();
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
 
   // Feature Expansion Modals & Saved State
@@ -44,9 +46,18 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
   const [senderPhone, setSenderPhone] = useState(currentUser?.phone || '');
   const senderEmail = currentUser?.email || '';
   const [moveInDate, setMoveInDate] = useState('Within 15 days');
-  const [message, setMessage] = useState('Hi, I am interested in viewing this property in person. Please confirm your availability.');
+  const [message, setMessage] = useState(
+    'Hi, I am interested in viewing this property in person. Please confirm your availability.',
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inquirySent, setInquirySent] = useState(false);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  // True only while a press that began on the scrim itself is in progress, so a drag
+  // that starts inside the panel (selecting text) and ends outside does not close it.
+  const pressStartedOnScrim = useRef(false);
+  const fieldId = useId();
+  useDialog(panelRef, { onClose });
 
   useEffect(() => {
     if (currentUser) {
@@ -86,13 +97,12 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
     }
   };
 
-
-
   const freshness = getFreshnessInfo(property.lastVerifiedDate);
   const provider = getProviderBadge(property.providerType, property.brokerageFee);
 
   // Total move-in calculation
-  const totalMoveInEstimate = property.rent + property.deposit + property.maintenance + property.brokerageFee;
+  const totalMoveInEstimate =
+    property.rent + property.deposit + property.maintenance + property.brokerageFee;
 
   const handleSendInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +122,7 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
         targetType: 'property',
         senderName: senderName.trim(),
         senderPhone: senderPhone.trim(),
-        senderEmail: senderEmail || currentUser.email || 'user@example.com',
+        senderEmail: senderEmail || currentUser.email || '',
         moveInDate,
         message: message.trim(),
       });
@@ -122,88 +132,105 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
     }
   };
 
-
-
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-charcoal-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
-      onClick={onClose}
+      className="fixed inset-0 z-50 bg-scrim flex items-end sm:items-center justify-center sm:p-6"
+      // Events from the nested dialogs (portalled to <body>) still bubble here through
+      // React, so close only when the scrim itself was pressed and released.
+      onPointerDown={(e) => {
+        pressStartedOnScrim.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && pressStartedOnScrim.current) onClose();
+        pressStartedOnScrim.current = false;
+      }}
     >
       <div
-        className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden border border-charcoal-100 max-h-[92vh] flex flex-col my-auto"
-        onClick={e => e.stopPropagation()}
+        ref={panelRef}
+        className="bg-surface w-full sm:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-charcoal-900/10 max-h-[92dvh] flex flex-col pb-safe"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-property-title"
       >
-        {/* Modal Top Bar */}
-        <div className="px-6 py-4 border-b border-charcoal-100 flex items-center justify-between bg-ivory-100/80">
-          <div className="flex items-center space-x-2">
-            <span className={`inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-semibold border ${freshness.badgeColor}`}>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>{freshness.label}</span>
-            </span>
-            <span className={`px-3 py-1 rounded-full text-xs border ${provider.badgeStyle}`}>
-              {provider.label}
-            </span>
-            {property.verificationStatus === 'verified' && (
-              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                <Award className="w-3.5 h-3.5 text-emerald-700" />
-                <span>Verified Listing</span>
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center space-x-2">
+        {/* Modal Top Bar: actions only. Listing status sits under the title in the body. */}
+        <div className="px-5 sm:px-6 py-3 border-b border-charcoal-900/10 flex items-center justify-end gap-3 bg-ivory-100">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Host Verification Trigger */}
-            {(currentUser?.role === 'owner' || currentUser?.role === 'broker' || currentUser?.id === property.ownerId) && (
+            {(currentUser?.role === 'owner' ||
+              currentUser?.role === 'broker' ||
+              currentUser?.id === property.ownerId) && (
               <button
+                type="button"
                 onClick={() => setIsVerificationOpen(true)}
-                className="text-xs font-semibold text-forest-800 hover:text-forest-900 bg-sand-200/80 hover:bg-sand-300 px-3 py-1.5 rounded-full transition-all flex items-center space-x-1"
+                className="min-h-[44px] text-xs font-semibold text-forest-800 hover:text-forest-900 bg-sand-200 hover:bg-sand-300 px-3 rounded-full transition-colors duration-200 flex items-center space-x-1"
                 title="Verify ownership documentation"
               >
-                <Award className="w-3.5 h-3.5 text-forest-700" />
+                <Award className="w-3.5 h-3.5 shrink-0 text-forest-700" aria-hidden="true" />
                 <span>Verify Property</span>
               </button>
             )}
 
             {/* Bookmark button */}
             <button
+              type="button"
               onClick={handleToggleSave}
-              className={`p-2 rounded-full border transition-all ${
+              className={`w-11 h-11 shrink-0 inline-flex items-center justify-center rounded-full border transition-colors duration-200 ${
                 isSaved
                   ? 'bg-forest-800 text-sand-300 border-forest-700'
-                  : 'bg-white hover:bg-ivory-200 text-charcoal-600 border-charcoal-200'
+                  : 'bg-surface hover:bg-ivory-200 text-charcoal-600 border-charcoal-200'
               }`}
-              title={isSaved ? 'Remove from saved' : 'Save listing'}
               aria-label={isSaved ? 'Remove from saved' : 'Save listing'}
             >
-              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
             </button>
 
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 text-charcoal-400 hover:text-charcoal-800 rounded-full hover:bg-ivory-200 transition-colors"
+              className="w-11 h-11 shrink-0 inline-flex items-center justify-center text-charcoal-500 hover:text-charcoal-800 rounded-full hover:bg-ivory-300 transition-colors duration-200"
               aria-label="Close modal"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="overflow-y-auto p-6 sm:p-8 space-y-8">
+        <div className="overflow-y-auto p-5 sm:p-8 space-y-8">
           {/* Title & Location Header */}
           <div>
-            <div className="flex items-center space-x-2 text-xs text-charcoal-500 font-medium mb-1">
-              <MapPin className="w-4 h-4 text-forest-600" />
-              <span>{property.locality}, {property.city}</span>
-              <span>•</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-charcoal-500 font-medium mb-1">
+              <MapPin className="w-4 h-4 shrink-0 text-forest-600" aria-hidden="true" />
+              <span>
+                {property.locality}, {property.city}
+              </span>
+              <span aria-hidden="true">•</span>
               <span>{property.addressShort}</span>
             </div>
-            <h2 id="modal-property-title" className="font-serif text-2xl sm:text-3xl font-semibold text-charcoal-900">
+            <h2
+              id="modal-property-title"
+              className="font-serif text-2xl sm:text-3xl font-semibold text-charcoal-900"
+            >
               {property.title}
             </h2>
+            {/* Listing status: one quiet line, so the top bar holds only actions on phones. */}
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-charcoal-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true" />
+                <span>{freshness.label}</span>
+              </span>
+              <span aria-hidden="true">•</span>
+              <span>{provider.label}</span>
+              {property.verificationStatus === 'verified' && (
+                <>
+                  <span aria-hidden="true">•</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-success">
+                    <Award className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Verified Listing</span>
+                  </span>
+                </>
+              )}
+            </p>
           </div>
 
           {/* Image Gallery */}
@@ -220,10 +247,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
             <div className="flex gap-2 overflow-x-auto pb-1">
               {property.images.map((img, idx) => (
                 <button
+                  type="button"
                   key={idx}
                   onClick={() => setSelectedImgIndex(idx)}
-                  className={`w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-all ${
-                    selectedImgIndex === idx ? 'border-forest-600 scale-95' : 'border-transparent opacity-70 hover:opacity-100'
+                  aria-label={`Show photo ${idx + 1} of ${property.images.length}`}
+                  aria-pressed={selectedImgIndex === idx}
+                  className={`w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 transition-[border-color,opacity] duration-200 ${
+                    selectedImgIndex === idx
+                      ? 'border-forest-600'
+                      : 'border-transparent opacity-70 hover:opacity-100'
                   }`}
                 >
                   <img src={img} alt="" className="w-full h-full object-cover" />
@@ -233,50 +265,66 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
           </div>
 
           {/* ITEM-BY-ITEM TRANSPARENT COST BREAKDOWN */}
-          <div className="bg-[#F5F3ED] rounded-3xl p-6 sm:p-7 border border-charcoal-200/50">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-serif text-xl font-semibold text-charcoal-900 flex items-center space-x-2">
-                <span>Transparent Financial Breakdown</span>
+          <div className="bg-canvas rounded-3xl p-5 sm:p-7 border border-charcoal-900/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 className="font-serif text-xl font-semibold text-charcoal-900">
+                Transparent Financial Breakdown
               </h3>
               <span className="text-xs bg-forest-100 text-forest-800 font-semibold px-3 py-1 rounded-full">
                 Guaranteed No Surprises
               </span>
             </div>
 
-            <p className="text-xs text-charcoal-500 mb-6">
-              All costs are verified with the provider. Tenant rights mandate complete upfront disclosure of recurring monthly rent, security deposits, and meal costs without hidden add-ons.
+            <p className="text-sm text-charcoal-500 mb-6">
+              All costs are verified with the provider. Tenant rights mandate complete upfront
+              disclosure of recurring monthly rent, security deposits, and meal costs without hidden
+              add-ons.
             </p>
 
             {/* Recurring Monthly Costs vs One-Time Outlay */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-              <div className="bg-white p-4 rounded-2xl border border-charcoal-100 shadow-sm">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-400">Monthly Rent</span>
-                <p className="font-serif text-2xl font-bold text-forest-800 mt-1">{formatINR(property.rent)}</p>
-                <span className="text-[11px] text-charcoal-500">
+              <div className="bg-surface p-4 rounded-2xl border border-charcoal-900/10 shadow-soft">
+                <span className="text-caption font-semibold text-charcoal-500">Monthly Rent</span>
+                <p className="font-serif text-2xl font-bold text-forest-800 mt-1">
+                  {formatINR(property.rent)}
+                </p>
+                <span className="text-caption text-charcoal-500">
                   {property.category === 'family_stays' && property.mealsOffered === 'included'
                     ? 'Includes home-cooked meals'
                     : 'Recurring monthly'}
                 </span>
               </div>
 
-              <div className="bg-white p-4 rounded-2xl border border-charcoal-100 shadow-sm">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-400">Security Deposit</span>
-                <p className="font-serif text-2xl font-bold text-charcoal-800 mt-1">{formatINR(property.deposit)}</p>
-                <span className="text-[11px] text-emerald-700 font-medium">100% refundable upon move-out</span>
+              <div className="bg-surface p-4 rounded-2xl border border-charcoal-900/10 shadow-soft">
+                <span className="text-caption font-semibold text-charcoal-500">
+                  Security Deposit
+                </span>
+                <p className="font-serif text-2xl font-bold text-charcoal-800 mt-1">
+                  {formatINR(property.deposit)}
+                </p>
+                <span className="text-caption text-success font-medium">
+                  100% refundable upon move-out
+                </span>
               </div>
 
-              <div className="bg-white p-4 rounded-2xl border border-charcoal-100 shadow-sm">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-400">Monthly Maintenance</span>
-                <p className="font-serif text-2xl font-bold text-charcoal-800 mt-1">{formatINR(property.maintenance)}</p>
-                <span className="text-[11px] text-charcoal-500">Society / amenities dues</span>
+              <div className="bg-surface p-4 rounded-2xl border border-charcoal-900/10 shadow-soft">
+                <span className="text-caption font-semibold text-charcoal-500">
+                  Monthly Maintenance
+                </span>
+                <p className="font-serif text-2xl font-bold text-charcoal-800 mt-1">
+                  {formatINR(property.maintenance)}
+                </p>
+                <span className="text-caption text-charcoal-500">Society / amenities dues</span>
               </div>
 
-              <div className="bg-white p-4 rounded-2xl border border-charcoal-100 shadow-sm">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-charcoal-400">Brokerage / Service Fee</span>
+              <div className="bg-surface p-4 rounded-2xl border border-charcoal-900/10 shadow-soft">
+                <span className="text-caption font-semibold text-charcoal-500">
+                  Brokerage / Service Fee
+                </span>
                 <p className="font-serif text-2xl font-bold text-forest-800 mt-1">
                   {property.brokerageFee === 0 ? '₹0 Free' : formatINR(property.brokerageFee)}
                 </p>
-                <span className="text-[11px] text-charcoal-500">
+                <span className="text-caption text-charcoal-500">
                   {property.brokerageFee === 0 ? 'Direct Owner listing' : 'Declared upfront'}
                 </span>
               </div>
@@ -284,25 +332,30 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
 
             {/* Family Stay Meal Disclosure Banner if applicable */}
             {property.category === 'family_stays' && property.mealsOffered && (
-              <div className="mb-6 p-4 rounded-2xl bg-white border border-sand-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="mb-6 p-4 rounded-2xl bg-surface border border-sand-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-forest-800">
+                  <span className="block text-sm font-bold text-forest-800">
                     Resident Family Co-Living & Meal Policy
                   </span>
-                  <p className="text-xs text-charcoal-700 mt-0.5">
+                  <p className="text-sm text-charcoal-700 mt-0.5">
                     {property.mealsOffered === 'included' && (
                       <span>
-                        <strong>Home-Cooked Meals: Included in Rent.</strong> Daily breakfast & dinner prepared by the host family are covered at ₹0 additional charge (no double counting).
+                        <strong>Home-Cooked Meals: Included in Rent.</strong> Daily breakfast &
+                        dinner prepared by the host family are covered at ₹0 additional charge (no
+                        double counting).
                       </span>
                     )}
                     {property.mealsOffered === 'optional_extra' && (
                       <span>
-                        <strong>Home-Cooked Meals: Available for an optional fee.</strong> Fresh family dinner can be opted into for <strong>+{formatINR(property.optionalMealCost || 3000)}/mo</strong>.
+                        <strong>Home-Cooked Meals: Available for an optional fee.</strong> Fresh
+                        family dinner can be opted into for{' '}
+                        <strong>+{formatINR(property.optionalMealCost || 3000)}/mo</strong>.
                       </span>
                     )}
                     {property.mealsOffered === 'none' && (
                       <span>
-                        <strong>Self-Catering Setup.</strong> Host provides pantry appliances (microwave, induction, kettle). Regular meal plan is not provided.
+                        <strong>Self-Catering Setup.</strong> Host provides pantry appliances
+                        (microwave, induction, kettle). Regular meal plan is not provided.
                       </span>
                     )}
                   </p>
@@ -314,15 +367,16 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
             )}
 
             {/* Utility Sub-Meter & Estimated Move-In */}
-            <div className="pt-4 border-t border-charcoal-200/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-charcoal-600">
-              <div className="flex items-center space-x-2">
-                <Zap className="w-4 h-4 text-amber-600" />
+            <div className="pt-4 border-t border-charcoal-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-charcoal-600">
+              <div className="flex items-start space-x-2">
+                <Zap className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
                 <span>
-                  Electricity rate: <strong>₹{property.electricityPerUnit} / unit</strong> (Billed as per actual sub-meter reading)
+                  Electricity rate: <strong>₹{property.electricityPerUnit} / unit</strong> (Billed
+                  as per actual sub-meter reading)
                 </span>
               </div>
 
-              <div className="bg-white/80 px-4 py-2 rounded-xl border border-charcoal-200/40 flex flex-wrap items-center gap-3">
+              <div className="bg-surface/80 px-4 py-2 rounded-xl border border-charcoal-200/40 flex flex-wrap items-center gap-3">
                 <div>
                   <span>Estimated 1st Month Outlay (Rent + Deposit + Maint): </span>
                   <strong className="text-forest-800 font-serif text-sm font-bold ml-1 tabular-nums">
@@ -335,9 +389,9 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                     onClose();
                     setIsCalculatorOpen(true);
                   }}
-                  className="min-h-[36px] inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-900 border border-forest-200 text-[11px] font-semibold transition-all press-scale"
+                  className="min-h-[44px] inline-flex items-center space-x-1.5 px-4 py-1 rounded-full bg-forest-50 hover:bg-forest-100 text-forest-900 border border-forest-200 text-sm font-semibold transition-colors duration-200"
                 >
-                  <Calculator className="w-3.5 h-3.5 text-forest-700" />
+                  <Calculator className="w-3.5 h-3.5 text-forest-700" aria-hidden="true" />
                   <span>Split with Flatmates</span>
                 </button>
               </div>
@@ -346,20 +400,29 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
 
           {/* Description & Specs */}
           <div>
-            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-2">About this Home</h3>
-            <p className="text-sm text-charcoal-600 leading-relaxed whitespace-pre-line">{property.description}</p>
+            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-2">
+              About this Home
+            </h3>
+            <p className="text-sm text-charcoal-600 leading-relaxed whitespace-pre-line">
+              {property.description}
+            </p>
           </div>
 
           {/* Amenities Grid */}
           <div>
-            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-3">Amenities & Perks Included</h3>
+            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-3">
+              Amenities & Perks Included
+            </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {property.amenities.map(amenity => (
+              {property.amenities.map((amenity) => (
                 <div
                   key={amenity}
-                  className="flex items-center space-x-2 text-xs font-medium text-charcoal-700 bg-ivory-100 px-3 py-2.5 rounded-xl border border-charcoal-100"
+                  className="flex items-center space-x-2 text-sm font-medium text-charcoal-700 bg-ivory-100 px-3 py-2.5 rounded-xl border border-charcoal-900/10"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-forest-600 flex-shrink-0" />
+                  <CheckCircle2
+                    className="w-4 h-4 text-forest-600 flex-shrink-0"
+                    aria-hidden="true"
+                  />
                   <span className="truncate">{amenity}</span>
                 </div>
               ))}
@@ -368,12 +431,14 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
 
           {/* House Rules */}
           <div>
-            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-3">House Rules & Preferences</h3>
+            <h3 className="font-serif text-lg font-semibold text-charcoal-900 mb-3">
+              House Rules & Preferences
+            </h3>
             <div className="flex flex-wrap gap-2">
-              {property.rules.map(rule => (
+              {property.rules.map((rule) => (
                 <span
                   key={rule}
-                  className="text-xs bg-white text-charcoal-700 border border-charcoal-200 px-3 py-1.5 rounded-full font-medium"
+                  className="text-xs bg-surface text-charcoal-700 border border-charcoal-200 px-3 py-1.5 rounded-full font-medium"
                 >
                   {rule}
                 </span>
@@ -383,15 +448,15 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
 
           {/* Verified Nearby Landmarks & Transit Proximity (Feature 1) */}
           {landmarks.length > 0 && (
-            <div className="bg-[#F5F3ED]/80 p-5 rounded-3xl border border-charcoal-200/60 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="bg-canvas p-5 rounded-3xl border border-charcoal-900/10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex items-center space-x-2">
-                  <Navigation className="w-4 h-4 text-forest-700" />
+                  <Navigation className="w-4 h-4 shrink-0 text-forest-700" aria-hidden="true" />
                   <h3 className="font-serif text-base font-bold text-forest-900">
                     Verified Landmarks & Commute Proximity
                   </h3>
                 </div>
-                <span className="text-[11px] font-semibold text-charcoal-500">
+                <span className="text-caption font-semibold text-charcoal-500">
                   Approx. straight-line distance
                 </span>
               </div>
@@ -399,20 +464,23 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                 {landmarks.slice(0, 6).map((lm, idx) => (
                   <div
                     key={idx}
-                    className="bg-white p-3 rounded-2xl border border-charcoal-200/50 shadow-xs flex items-center space-x-2.5 text-xs"
+                    className="bg-surface p-3 rounded-2xl border border-charcoal-900/10 shadow-soft flex items-center space-x-2.5 text-sm"
                   >
-                    <div className="p-2 rounded-xl bg-forest-50 text-forest-800 flex-shrink-0">
+                    <div
+                      className="p-2 rounded-xl bg-forest-50 text-forest-700 flex-shrink-0"
+                      aria-hidden="true"
+                    >
                       {lm.category === 'metro_station' ? (
-                        <Train className="w-4 h-4 text-emerald-700" />
+                        <Train className="w-4 h-4" />
                       ) : lm.category === 'tech_park' ? (
-                        <Building2 className="w-4 h-4 text-blue-700" />
+                        <Building2 className="w-4 h-4" />
                       ) : (
-                        <GraduationCap className="w-4 h-4 text-amber-700" />
+                        <GraduationCap className="w-4 h-4" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-charcoal-800 truncate">{lm.name}</p>
-                      <p className="text-[11px] text-charcoal-500 truncate">
+                      <p className="text-caption text-charcoal-500 truncate">
                         {lm.distanceKm !== undefined ? `${lm.distanceKm} km away` : lm.locality}
                       </p>
                     </div>
@@ -423,55 +491,80 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
           )}
 
           {/* Contact / Schedule Visit Section */}
-          <div className="bg-white p-6 sm:p-7 rounded-3xl border border-charcoal-200 shadow-sm">
+          <div className="bg-surface p-5 sm:p-7 rounded-3xl border border-charcoal-900/10 shadow-soft">
             <h3 className="font-serif text-xl font-semibold text-charcoal-900 mb-2">
               Connect with {property.providerName}
             </h3>
-            <p className="text-xs text-charcoal-500 mb-6">
-              Your details are protected under Aashvo Safety Shield. Phone numbers are never blasted to third-party telemarketers.
+            <p className="text-sm text-charcoal-500 mb-6">
+              Your details are protected under Aashvo Safety Shield. Phone numbers are never blasted
+              to third-party telemarketers.
             </p>
 
             {inquirySent ? (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 text-center text-emerald-800">
-                <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
+              <div
+                role="status"
+                className="bg-forest-50 border border-forest-200 rounded-2xl p-6 text-center text-forest-900"
+              >
+                <CheckCircle2 className="w-10 h-10 text-success mx-auto mb-2" aria-hidden="true" />
                 <h4 className="font-serif text-lg font-bold">Inquiry Sent Successfully!</h4>
-                <p className="text-xs text-emerald-700 mt-1">
-                  {property.providerName} has received your inquiry and will coordinate with you via WhatsApp or phone.
+                <p className="text-sm text-forest-700 mt-1">
+                  {property.providerName} has received your inquiry and will coordinate with you via
+                  WhatsApp or phone.
                 </p>
               </div>
             ) : (
               <form onSubmit={handleSendInquiry} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-charcoal-600 mb-1">Your Name</label>
+                    <label
+                      htmlFor={`${fieldId}-name`}
+                      className="block text-sm font-semibold text-charcoal-600 mb-1.5"
+                    >
+                      Your Name
+                    </label>
                     <input
+                      id={`${fieldId}-name`}
                       type="text"
+                      autoComplete="name"
                       value={senderName}
-                      onChange={e => setSenderName(e.target.value)}
+                      onChange={(e) => setSenderName(e.target.value)}
                       placeholder="e.g. Priya Sharma"
-                      className="w-full px-3 py-2 rounded-xl border border-charcoal-200 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-charcoal-200 bg-surface text-ink text-base sm:text-sm"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-charcoal-600 mb-1">Mobile Number</label>
+                    <label
+                      htmlFor={`${fieldId}-phone`}
+                      className="block text-sm font-semibold text-charcoal-600 mb-1.5"
+                    >
+                      Mobile Number
+                    </label>
                     <input
+                      id={`${fieldId}-phone`}
                       type="tel"
+                      autoComplete="tel"
                       value={senderPhone}
-                      onChange={e => setSenderPhone(e.target.value)}
+                      onChange={(e) => setSenderPhone(e.target.value)}
                       placeholder="+91 9811X XXXXX"
-                      className="w-full px-3 py-2 rounded-xl border border-charcoal-200 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-charcoal-200 bg-surface text-ink text-base sm:text-sm"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-charcoal-600 mb-1">Target Move-in</label>
+                    <label
+                      htmlFor={`${fieldId}-movein`}
+                      className="block text-sm font-semibold text-charcoal-600 mb-1.5"
+                    >
+                      Target Move-in
+                    </label>
                     <select
+                      id={`${fieldId}-movein`}
                       value={moveInDate}
-                      onChange={e => setMoveInDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl border border-charcoal-200 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600 bg-white"
+                      onChange={(e) => setMoveInDate(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-charcoal-200 bg-surface text-ink text-base sm:text-sm"
                     >
                       <option value="Immediately">Immediately</option>
                       <option value="Within 7 days">Within 7 days</option>
@@ -482,12 +575,18 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-charcoal-600 mb-1">Introduction & Questions</label>
+                  <label
+                    htmlFor={`${fieldId}-message`}
+                    className="block text-sm font-semibold text-charcoal-600 mb-1.5"
+                  >
+                    Introduction & Questions
+                  </label>
                   <textarea
+                    id={`${fieldId}-message`}
                     rows={2}
                     value={message}
-                    onChange={e => setMessage(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-charcoal-200 text-sm focus:outline-none focus:ring-2 focus:ring-forest-600"
+                    onChange={(e) => setMessage(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-charcoal-200 bg-surface text-ink text-base sm:text-sm"
                   />
                 </div>
 
@@ -495,19 +594,19 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                   <button
                     type="button"
                     onClick={() => setIsScheduleVisitOpen(true)}
-                    className="flex-1 bg-forest-800 hover:bg-forest-900 text-white font-semibold py-3 px-6 rounded-2xl shadow-md transition-all flex items-center justify-center space-x-2"
+                    className="flex-1 min-h-[48px] bg-forest-800 hover:bg-forest-900 text-white font-semibold py-3 px-6 rounded-xl shadow-soft transition-colors duration-200 flex items-center justify-center space-x-2"
                   >
-                    <Calendar className="w-4 h-4 text-sand-300" />
+                    <Calendar className="w-4 h-4 text-sand-300" aria-hidden="true" />
                     <span>Schedule In-Person Visit</span>
                   </button>
 
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="flex-1 bg-white hover:bg-ivory-100 text-forest-900 border border-charcoal-200 font-semibold py-3 px-6 rounded-2xl shadow-sm transition-all flex items-center justify-center space-x-2"
+                    className="flex-1 min-h-[48px] bg-surface hover:bg-ivory-100 disabled:opacity-60 text-forest-900 border border-charcoal-200 font-semibold py-3 px-6 rounded-xl shadow-soft transition-colors duration-200 flex items-center justify-center space-x-2"
                   >
                     {isSubmitting ? <span>Sending...</span> : <span>Send Direct Inquiry</span>}
-                    <ChevronRight className="w-4 h-4 text-charcoal-400" />
+                    <ChevronRight className="w-4 h-4 text-charcoal-500" aria-hidden="true" />
                   </button>
                 </div>
               </form>
@@ -515,13 +614,14 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
           </div>
 
           {/* Reporting Footer Trigger */}
-          <div className="pt-4 border-t border-charcoal-100 flex items-center justify-between text-xs text-charcoal-400">
+          <div className="pt-4 border-t border-charcoal-900/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-charcoal-500">
             <span className="flex items-center space-x-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-forest-600" />
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-forest-600" aria-hidden="true" />
               <span>Aashvo Freshness Verified Property</span>
             </span>
 
             <button
+              type="button"
               onClick={() => {
                 setReportingTarget({
                   type: 'listing',
@@ -529,9 +629,9 @@ export const PropertyDetailModal: React.FC<PropertyDetailModalProps> = ({ proper
                   title: property.title,
                 });
               }}
-              className="text-charcoal-500 hover:text-red-600 underline text-xs flex items-center space-x-1 transition-colors"
+              className="min-h-[44px] text-left text-charcoal-500 hover:text-danger underline text-xs flex items-center space-x-1 transition-colors duration-200"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-700" aria-hidden="true" />
               <span>Report inaccuracy, scam or misleading charges</span>
             </button>
           </div>

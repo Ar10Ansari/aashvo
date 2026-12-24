@@ -1,12 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { POPULAR_LOCALITIES } from '../../data/seedData';
-import { RotateCcw, Search } from 'lucide-react';
+import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { formatINR } from '../../utils/formatters';
+import { useDialog } from '../../hooks/useDialog';
 
-export const PropertyFilters: React.FC = () => {
+/** The slider's top stop means "no ceiling": listings above it are still shown. */
+export const BUDGET_NO_CAP = 60000;
+export const ALL_LOCALITIES = 'All Localities';
+
+/** Shared look for every select in the discovery filters. */
+export const FILTER_FIELD_CLASS =
+  'w-full min-h-[44px] bg-canvas rounded-xl px-3.5 text-base sm:text-sm font-medium text-ink border border-charcoal-900/10 cursor-pointer';
+export const FILTER_LABEL_CLASS = 'block text-footnote font-medium text-charcoal-500 mb-1.5';
+
+interface PropertyFiltersProps {
+  /** Property-only fields (provider, furnishing) are hidden for flatmate profiles. */
+  showPropertyFields?: boolean;
+  /** Room type only narrows the mixed "places" view, so it is offered only there. */
+  showRoomType?: boolean;
+  searchPlaceholder?: string;
+  /** Accessible name of the search field. */
+  searchLabel?: string;
+  /** Tab-specific controls, rendered with the shared fields. */
+  children?: React.ReactNode;
+  /** How many tab-specific filters are active, for the button badge. */
+  extraActiveCount?: number;
+  /** Clears tab-specific filters together with the shared ones. */
+  onResetExtra?: () => void;
+}
+
+export const PropertyFilters: React.FC<PropertyFiltersProps> = ({
+  showPropertyFields = true,
+  showRoomType = false,
+  searchPlaceholder = 'Search area, street or amenity',
+  searchLabel = 'Search listings by keywords, amenities, or street',
+  children,
+  extraActiveCount = 0,
+  onResetExtra,
+}) => {
   const { filters, setFilters, resetFilters } = useApp();
   const [localSearch, setLocalSearch] = useState(filters.searchQuery);
+  const uid = useId();
 
   // Synchronize local input if filters are reset or updated externally
   useEffect(() => {
@@ -16,133 +51,245 @@ export const PropertyFilters: React.FC = () => {
   // Debounce search update to avoid re-rendering entire app tree on every keystroke
   useEffect(() => {
     const timer = setTimeout(() => {
-      setFilters(prev => (prev.searchQuery === localSearch ? prev : { ...prev, searchQuery: localSearch }));
+      setFilters((prev) =>
+        prev.searchQuery === localSearch ? prev : { ...prev, searchQuery: localSearch },
+      );
     }, 200);
     return () => clearTimeout(timer);
   }, [localSearch, setFilters]);
 
+  // Below `md` the fields live in a bottom sheet behind the Filters button, so results stay on screen.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialog(panelRef, { open: sheetOpen, onClose: () => setSheetOpen(false) });
+  useEffect(() => {
+    if (!sheetOpen || typeof window.matchMedia !== 'function') return;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setSheetOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [sheetOpen]);
+
+  const budgetCapped = filters.maxBudget < BUDGET_NO_CAP;
+  const activeCount =
+    extraActiveCount +
+    (filters.locality && filters.locality !== ALL_LOCALITIES ? 1 : 0) +
+    (budgetCapped ? 1 : 0) +
+    (showRoomType && filters.roomType !== 'all' ? 1 : 0) +
+    (showPropertyFields && filters.providerType !== 'all' ? 1 : 0) +
+    (showPropertyFields && filters.furnishing !== 'all' ? 1 : 0);
+
+  const handleReset = () => {
+    onResetExtra?.();
+    resetFilters();
+  };
+
   return (
-    <div className="bg-white rounded-[24px] p-4 sm:p-6 border border-charcoal-900/[0.07] shadow-card mb-8">
-      {/* Top Search bar inside filters */}
-      <div className="relative mb-5">
-        <Search className="w-4 h-4 text-charcoal-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          aria-label="Search listings by keywords, amenities, or street"
-          value={localSearch}
-          onChange={e => setLocalSearch(e.target.value)}
-          placeholder="Search by keywords, amenities, or street name (e.g. 'Galleria', 'Terrace', 'Balcony')..."
-          className="w-full min-h-[46px] pl-11 pr-4 py-3 bg-[#F7F5F0] rounded-2xl border border-transparent text-sm text-charcoal-900 placeholder:text-charcoal-500 focus:outline-none focus:ring-2 focus:ring-forest-700/30 focus:border-forest-700/30 focus:bg-white transition-[background-color,border-color,box-shadow] duration-200"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-        {/* Locality Filter */}
-        <div>
-          <label htmlFor="filter-locality-select" className="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-600 mb-1.5">
-            Locality / City
+    <div className="mb-6">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <label htmlFor={`${uid}-search`} className="sr-only">
+            {searchLabel}
           </label>
-          <select
-            id="filter-locality-select"
-            value={filters.locality}
-            onChange={e => setFilters(prev => ({ ...prev, locality: e.target.value }))}
-            className="w-full min-h-[44px] bg-[#F7F5F0] rounded-xl px-3.5 py-2.5 text-sm font-medium text-charcoal-900 border border-charcoal-900/[0.06] focus:outline-none focus:ring-2 focus:ring-forest-700/30 cursor-pointer"
-          >
-            {POPULAR_LOCALITIES.map(loc => (
-              <option key={loc} value={loc}>
-                {loc}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Room Type */}
-        <div>
-          <label htmlFor="filter-room-type-select" className="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-600 mb-1.5">
-            Room Type
-          </label>
-          <select
-            id="filter-room-type-select"
-            value={filters.roomType}
-            onChange={e => setFilters(prev => ({ ...prev, roomType: e.target.value }))}
-            className="w-full min-h-[44px] bg-[#F7F5F0] rounded-xl px-3.5 py-2.5 text-sm font-medium text-charcoal-900 border border-charcoal-900/[0.06] focus:outline-none focus:ring-2 focus:ring-forest-700/30 cursor-pointer"
-          >
-            <option value="all">All Room Types</option>
-            <option value="private_room">Private Room</option>
-            <option value="shared_room">Shared Room</option>
-            <option value="entire_flat">Entire Flat</option>
-          </select>
-        </div>
-
-        {/* Provider Type (Owner vs Broker) */}
-        <div>
-          <label htmlFor="filter-provider-type-select" className="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-600 mb-1.5">
-            Provider Type
-          </label>
-          <select
-            id="filter-provider-type-select"
-            value={filters.providerType}
-            onChange={e => setFilters(prev => ({ ...prev, providerType: e.target.value }))}
-            className="w-full min-h-[44px] bg-[#F7F5F0] rounded-xl px-3.5 py-2.5 text-sm font-medium text-charcoal-900 border border-charcoal-900/[0.06] focus:outline-none focus:ring-2 focus:ring-forest-700/30 cursor-pointer"
-          >
-            <option value="all">All Verified Providers</option>
-            <option value="owner">Direct Owner Only (₹0 Brokerage)</option>
-            <option value="tenant_flatmate">Current Flatmates</option>
-            <option value="verified_manager">Verified Property Managers</option>
-          </select>
-        </div>
-
-        {/* Furnishing */}
-        <div>
-          <label htmlFor="filter-furnishing-select" className="block text-[11px] font-semibold uppercase tracking-wider text-charcoal-600 mb-1.5">
-            Furnishing
-          </label>
-          <select
-            id="filter-furnishing-select"
-            value={filters.furnishing}
-            onChange={e => setFilters(prev => ({ ...prev, furnishing: e.target.value }))}
-            className="w-full min-h-[44px] bg-[#F7F5F0] rounded-xl px-3.5 py-2.5 text-sm font-medium text-charcoal-900 border border-charcoal-900/[0.06] focus:outline-none focus:ring-2 focus:ring-forest-700/30 cursor-pointer"
-          >
-            <option value="all">Any Furnishing</option>
-            <option value="fully_furnished">Fully Furnished</option>
-            <option value="semi_furnished">Semi Furnished</option>
-            <option value="unfurnished">Unfurnished</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Budget Slider Row & Reset Button */}
-      <div className="mt-5 pt-4 border-t border-charcoal-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex-1 max-w-md">
-          <div className="flex items-center justify-between text-xs font-semibold text-charcoal-800 mb-1.5">
-            <span>Budget Ceiling:</span>
-            <span className="font-serif text-sm font-bold text-forest-900 tabular-nums">{formatINR(filters.maxBudget)} / mo</span>
-          </div>
-          <input
-            aria-label="Maximum monthly rent budget"
-            type="range"
-            min="10000"
-            max="60000"
-            step="1000"
-            value={filters.maxBudget}
-            onChange={e => setFilters(prev => ({ ...prev, maxBudget: Number(e.target.value) }))}
-            className="w-full accent-forest-700 cursor-pointer h-6"
+          <Search
+            aria-hidden="true"
+            className="w-4 h-4 text-charcoal-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
           />
-          <div className="flex justify-between text-[11px] text-charcoal-600 font-medium mt-1 tabular-nums">
-            <span>₹10,000</span>
-            <span>₹35,000</span>
-            <span>₹60,000+</span>
-          </div>
+          <input
+            id={`${uid}-search`}
+            type="search"
+            enterKeyHint="search"
+            value={localSearch}
+            onChange={(e) => setLocalSearch(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="w-full min-h-[44px] pl-11 pr-4 bg-surface rounded-xl border border-charcoal-900/10 text-base sm:text-sm text-ink"
+          />
         </div>
-
         <button
           type="button"
-          onClick={resetFilters}
-          className="min-h-[44px] text-xs font-semibold text-charcoal-700 hover:text-forest-800 flex items-center space-x-1.5 px-3.5 py-2 rounded-xl hover:bg-ivory-200 transition-all self-end sm:self-center press-scale"
+          onClick={() => setSheetOpen(true)}
+          aria-haspopup="dialog"
+          className="md:hidden min-h-[44px] px-4 rounded-xl bg-surface border border-charcoal-900/10 text-sm font-semibold text-ink inline-flex items-center gap-2 press-scale shrink-0"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>Reset Filters</span>
+          <SlidersHorizontal aria-hidden="true" className="w-4 h-4" />
+          <span>Filters</span>
+          {activeCount > 0 && (
+            <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-forest-800 text-ivory-50 text-caption tabular-nums flex items-center justify-center">
+              {activeCount}
+              <span className="sr-only"> active</span>
+            </span>
+          )}
         </button>
+      </div>
+      {sheetOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setSheetOpen(false)}
+          className="fixed inset-0 z-50 bg-scrim md:hidden"
+        />
+      )}
+
+      {/* One set of fields: inline from `md`, a bottom sheet below it. */}
+      <div
+        ref={panelRef}
+        role={sheetOpen ? 'dialog' : undefined}
+        aria-modal={sheetOpen ? true : undefined}
+        aria-labelledby={sheetOpen ? `${uid}-sheet-title` : undefined}
+        className={
+          sheetOpen
+            ? 'fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-surface p-5 pb-safe md:static md:z-auto md:mt-3 md:max-h-none md:overflow-visible md:rounded-none md:bg-transparent md:p-0'
+            : 'hidden md:block md:mt-3'
+        }
+      >
+        {sheetOpen && (
+          <div className="flex items-center justify-between mb-4 md:hidden">
+            <h3 id={`${uid}-sheet-title`} className="font-serif text-xl font-semibold text-ink">
+              Filters
+            </h3>
+            <button
+              type="button"
+              onClick={() => setSheetOpen(false)}
+              aria-label="Close filters"
+              className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-charcoal-800 hover:bg-ivory-200"
+            >
+              <X aria-hidden="true" className="w-5 h-5" />
+            </button>
+          </div>
+        )}
+        <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4 items-end">
+          <div>
+            <label htmlFor={`${uid}-locality`} className={FILTER_LABEL_CLASS}>
+              Locality / City
+            </label>
+            <select
+              id={`${uid}-locality`}
+              value={filters.locality}
+              onChange={(e) => setFilters((prev) => ({ ...prev, locality: e.target.value }))}
+              className={FILTER_FIELD_CLASS}
+            >
+              {POPULAR_LOCALITIES.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {showRoomType && (
+            <div>
+              <label htmlFor={`${uid}-room`} className={FILTER_LABEL_CLASS}>
+                Room Type
+              </label>
+              <select
+                id={`${uid}-room`}
+                value={filters.roomType}
+                onChange={(e) => setFilters((prev) => ({ ...prev, roomType: e.target.value }))}
+                className={FILTER_FIELD_CLASS}
+              >
+                <option value="all">All Room Types</option>
+                <option value="private_room">Private Room</option>
+                <option value="shared_room">Shared Room</option>
+                <option value="entire_flat">Entire Flat</option>
+              </select>
+            </div>
+          )}
+          {showPropertyFields && (
+            <div>
+              <label htmlFor={`${uid}-provider`} className={FILTER_LABEL_CLASS}>
+                Provider Type
+              </label>
+              <select
+                id={`${uid}-provider`}
+                value={filters.providerType}
+                onChange={(e) => setFilters((prev) => ({ ...prev, providerType: e.target.value }))}
+                className={FILTER_FIELD_CLASS}
+              >
+                <option value="all">All Verified Providers</option>
+                <option value="owner">Direct Owner Only (₹0 Brokerage)</option>
+                <option value="tenant_flatmate">Current Flatmates</option>
+                <option value="verified_manager">Verified Property Managers</option>
+              </select>
+            </div>
+          )}
+
+          {showPropertyFields && (
+            <div>
+              <label htmlFor={`${uid}-furnishing`} className={FILTER_LABEL_CLASS}>
+                Furnishing
+              </label>
+              <select
+                id={`${uid}-furnishing`}
+                value={filters.furnishing}
+                onChange={(e) => setFilters((prev) => ({ ...prev, furnishing: e.target.value }))}
+                className={FILTER_FIELD_CLASS}
+              >
+                <option value="all">Any Furnishing</option>
+                <option value="fully_furnished">Fully Furnished</option>
+                <option value="semi_furnished">Semi Furnished</option>
+                <option value="unfurnished">Unfurnished</option>
+              </select>
+            </div>
+          )}
+
+          {children}
+          <div>
+            <div className="flex items-baseline justify-between gap-2 mb-1.5">
+              <label
+                htmlFor={`${uid}-budget`}
+                className="text-footnote font-medium text-charcoal-500"
+              >
+                Budget ceiling
+              </label>
+              <span className="text-footnote font-semibold text-ink tabular-nums">
+                {budgetCapped ? `${formatINR(filters.maxBudget)} / mo` : 'No limit'}
+              </span>
+            </div>
+            <input
+              id={`${uid}-budget`}
+              type="range"
+              min="10000"
+              max={BUDGET_NO_CAP}
+              step="1000"
+              value={Math.min(filters.maxBudget, BUDGET_NO_CAP)}
+              aria-valuetext={
+                budgetCapped ? `Up to ${formatINR(filters.maxBudget)} a month` : 'No limit'
+              }
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, maxBudget: Number(e.target.value) }))
+              }
+              // 44px touch target. Block display and the negative margins keep the track and
+              // the rows around it exactly where the 24px-high slider had them.
+              className="block w-full accent-forest-700 cursor-pointer h-11 -mt-2.5 -mb-[5px]"
+            />
+            <div className="flex justify-between text-caption text-charcoal-500 tabular-nums">
+              <span>₹10,000</span>
+              <span>No limit</span>
+            </div>
+          </div>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-3 md:justify-end">
+          {(activeCount > 0 || localSearch.length > 0) && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-charcoal-800 hover:bg-ivory-200 inline-flex items-center gap-1.5 press-scale"
+            >
+              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          )}
+          {sheetOpen && (
+            <button
+              type="button"
+              onClick={() => setSheetOpen(false)}
+              className="md:hidden ml-auto min-h-[44px] px-6 rounded-full bg-forest-800 text-ivory-50 text-sm font-semibold press-scale"
+            >
+              Show results
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -2,42 +2,114 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Metric-matched fallbacks: text set in the system font occupies the same space
+   as the web font, so nothing reflows when the self-hosted fonts swap in.
+   Values are computed from the shipped woff2 files against Arial and Georgia. */
+@font-face {
+  font-family: 'Jakarta Fallback';
+  src: local('Arial'), local('Roboto');
+  size-adjust: 105.01%;
+  ascent-override: 98.85%;
+  descent-override: 21.14%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Playfair Fallback';
+  src: local('Georgia');
+  size-adjust: 102.37%;
+  ascent-override: 105.69%;
+  descent-override: 24.52%;
+  line-gap-override: 0%;
+}
+
 @layer base {
   :root {
-    --color-ivory: #F5F3ED;
-    --color-surface: #FAF8F5;
-    --color-forest: #244737;
-    --color-forest-deep: #102219;
-    --color-sand: #D9B98C;
-    --color-charcoal: #1D1F1E;
-    --hairline: rgba(29, 31, 30, 0.07);
-    --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+    /* Colour variables are generated from tailwind.config.js: that file is the
+       single source of truth, so these can never drift from the utility classes. */
+    --color-canvas: theme('colors.canvas');
+    --color-surface: theme('colors.surface');
+    --color-ink: theme('colors.ink');
+    --color-ivory: theme('colors.ivory.DEFAULT');
+    --color-forest: theme('colors.forest.DEFAULT');
+    --color-sand: theme('colors.sand.DEFAULT');
+    --color-charcoal: theme('colors.charcoal.DEFAULT');
+    --color-success: theme('colors.success');
+    --color-danger: theme('colors.danger');
+    --color-scrim: theme('colors.scrim');
+    --color-focus: theme('colors.forest.700');
+    --hairline: theme('colors.charcoal.900 / 10%');
+    --ease-apple: theme('transitionTimingFunction.apple');
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --ease-out-snappy: cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   html {
     scroll-behavior: smooth;
-    color: #1D1F1E;
-    background-color: #F5F3ED;
+    color: var(--color-charcoal);
+    background-color: var(--color-canvas);
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    background-color: #F5F3ED;
-    color: #1D1F1E;
+    font-family: theme('fontFamily.sans');
+    background-color: var(--color-canvas);
+    color: var(--color-charcoal);
     min-height: 100dvh;
     overflow-x: clip;
     text-rendering: optimizeLegibility;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
-  h1, h2, h3, .font-serif {
-    font-family: 'Playfair Display', Georgia, serif;
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    font-family: theme('fontFamily.serif');
     letter-spacing: -0.025em;
+  }
+
+  /* One focus indicator for every interactive element (WCAG 2.4.7, 2.4.13).
+     Dark surfaces switch the colour by adding `.on-dark` to a container. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring, var(--color-focus));
+    outline-offset: 2px;
+  }
+  .on-dark {
+    --focus-ring: theme('colors.ivory.50');
+  }
+  .on-light {
+    --focus-ring: var(--color-focus);
+  }
+  /* Dialog panels take programmatic focus only; they are not a tab stop. */
+  [data-dialog-panel]:focus-visible {
+    outline: none;
+  }
+
+  /* Placeholder text at AA contrast: 5.97:1 on white, 5.38:1 on ivory.
+     Matches preflight's selector so it wins by source order. */
+  input::placeholder,
+  textarea::placeholder {
+    color: theme('colors.charcoal.400');
+    opacity: 1;
+  }
+
+  /* Scroll lock, toggled by useDialog (ref-counted). The gap variable holds the
+     scrollbar width so the page does not shift when the scrollbar disappears. */
+  html.scroll-locked {
+    overflow: hidden;
+    overscroll-behavior: none;
+    padding-right: var(--scroll-lock-gap, 0px);
+  }
+  /* Fixed bars are not padded by <html>; add this class so they do not jump either. */
+  .scroll-lock-pad {
+    padding-right: var(--scroll-lock-gap, 0px);
+  }
+  /* Scrolling to the end of a dialog must not chain into the page behind it. */
+  [data-dialog-panel] {
+    overscroll-behavior: contain;
   }
 }
 
@@ -48,11 +120,9 @@
 
 /* Crisp Editorial Surface (restrained elevation, zero boxed noise) */
 .apple-bezel-shell {
-  background: #FFFFFF;
+  background: var(--color-surface);
   border: 1px solid var(--hairline);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 18px 46px -14px rgba(14, 31, 23, 0.11);
+  box-shadow: theme('boxShadow.bezel');
 }
 
 /* Custom editorial styles */
@@ -61,17 +131,20 @@
 }
 
 .editorial-card {
-  background-color: #FFFFFF;
-  border: 1px solid rgba(29, 31, 30, 0.07);
-  box-shadow: 0 2px 12px -2px rgba(14, 31, 23, 0.04);
-  transition: transform 320ms var(--ease-apple), box-shadow 320ms var(--ease-apple), border-color 220ms ease-out;
+  background-color: var(--color-surface);
+  border: 1px solid var(--hairline);
+  box-shadow: theme('boxShadow.soft');
+  transition:
+    transform 300ms var(--ease-apple),
+    box-shadow 300ms var(--ease-apple),
+    border-color 200ms var(--ease-apple);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .editorial-card:hover {
     transform: translateY(-4px);
-    box-shadow: 0 20px 40px -12px rgba(14, 31, 23, 0.1);
-    border-color: rgba(36, 71, 55, 0.18);
+    box-shadow: theme('boxShadow.lift');
+    border-color: theme('colors.forest.600 / 18%');
   }
 }
 
@@ -95,36 +168,6 @@
   transform-style: preserve-3d;
 }
 
-/* GPU-only subtle atmospheric float */
-@keyframes ambientFloat {
-  0%, 100% {
-    transform: translate3d(0, 0px, 0);
-  }
-  50% {
-    transform: translate3d(0, -6px, 0);
-  }
-}
-
-@keyframes sunPulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.35;
-  }
-  50% {
-    transform: scale(1.06);
-    opacity: 0.48;
-  }
-}
-
-.animate-ambient-float {
-  animation: ambientFloat 7s ease-in-out infinite;
-}
-
-.animate-sun-pulse {
-  transform-origin: center;
-  animation: sunPulse 8s ease-in-out infinite;
-}
-
 /* iOS Safe Area Utility */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
@@ -137,16 +180,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #F5F3ED;
+  background: var(--color-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D9B98C;
+  background: theme('colors.sand.400');
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B08852;
+  background: theme('colors.sand.600');
 }
 
 /* Hide scrollbar utility for clean mobile horizontal scrollers */
@@ -158,9 +201,28 @@
   scrollbar-width: none;
 }
 
+/* Dialog entrance: the panel fades in and rises 12px; the scrim behind it stays put.
+   Keyed on the ARIA role so every modal gets it without per-modal code. Panels that
+   framer-motion already animates carry an inline opacity or transform and are left to it. The
+   animation holds no end state, so no transform lingers to trap fixed children. */
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [role='dialog'][aria-modal='true']:not([style*='opacity']):not([style*='transform']),
+  [role='alertdialog'][aria-modal='true']:not([style*='opacity']):not([style*='transform']) {
+    animation: dialog-enter 300ms var(--ease-apple);
+  }
+}
+
 /* Accessibility: prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
+  *,
+  ::before,
+  ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

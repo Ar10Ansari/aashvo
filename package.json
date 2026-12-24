@@ -29,6 +29,8 @@
     "api:openapi": "npm --workspace=apps/api run openapi:generate"
   },
   "dependencies": {
+    "@fontsource-variable/playfair-display": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@supabase/supabase-js": "^2.118.0",
     "@tensorpass/aiconnect": "^0.1.23",
     "framer-motion": "^11.18.2",

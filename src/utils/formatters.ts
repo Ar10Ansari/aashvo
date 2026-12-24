@@ -13,6 +13,12 @@ export function formatRent(amount: number): string {
   return `${formatINR(amount)}/mo`;
 }
 
+const UNKNOWN_FRESHNESS = {
+  label: 'Verification date unavailable',
+  isFresh: false,
+  badgeColor: 'bg-ivory-300 text-charcoal-500 border-ivory-400',
+};
+
 export function getFreshnessInfo(isoDateStr: string): {
   label: string;
   isFresh: boolean;
@@ -23,6 +29,9 @@ export function getFreshnessInfo(isoDateStr: string): {
     const now = new Date();
     const diffTime = Math.abs(now.getTime() - date.getTime());
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+    // A missing or malformed date must never read as a fresh verification.
+    if (Number.isNaN(diffDays)) return UNKNOWN_FRESHNESS;
 
     if (diffDays === 0) {
       return {
@@ -58,11 +67,7 @@ export function getFreshnessInfo(isoDateStr: string): {
       badgeColor: 'bg-ivory-300 text-charcoal-500 border-ivory-400',
     };
   } catch {
-    return {
-      label: 'Availability Verified',
-      isFresh: true,
-      badgeColor: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    };
+    return UNKNOWN_FRESHNESS;
   }
 }
 

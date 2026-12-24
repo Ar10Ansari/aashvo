@@ -1,9 +1,32 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+
+// Without VITE_API_BASE_URL the client falls back to the relative `/api/v1`
+// (src/services/apiClient.ts), which only works where something proxies /api.
+// A Vercel production deployment must say where the API is, so stop that build
+// instead of shipping a site whose every request can silently miss the API.
+// Scoped to `vite build` with VERCEL_ENV=production: local, CI and Vercel
+// preview builds are never affected.
+function requireApiBaseUrlOnVercelProduction(): Plugin {
+  return {
+    name: 'aashvo:require-api-base-url',
+    config(_config, { command, mode }) {
+      if (command !== 'build' || process.env.VERCEL_ENV !== 'production') return;
+      const env = loadEnv(mode, process.cwd(), 'VITE_');
+      if (!(env.VITE_API_BASE_URL ?? '').trim()) {
+        throw new Error(
+          'VITE_API_BASE_URL is not set for this Vercel production build. ' +
+            'Set it under Vercel > Project > Settings > Environment Variables (Production), ' +
+            'for example https://aashvo-api.onrender.com, then redeploy.',
+        );
+      }
+    },
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), requireApiBaseUrlOnVercelProduction()],
   build: {
     rollupOptions: {
       output: {

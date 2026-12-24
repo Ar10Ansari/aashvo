@@ -173,7 +173,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
   return (
     <div className={`rounded-xl border border-charcoal-200/80 bg-ivory-50/70 p-2.5 ${className}`}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-charcoal-600">
+        <span className="inline-flex items-center gap-1.5 text-caption font-medium text-charcoal-600">
           <ShieldCheck className="w-3.5 h-3.5 text-forest-700" />
           <span>Human verification</span>
         </span>
@@ -181,7 +181,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-forest-700 hover:underline"
+            className="inline-flex min-h-[44px] items-center gap-1 px-2 text-caption font-semibold text-forest-700 hover:underline"
           >
             <RefreshCw className="w-3 h-3" />
             <span>Retry</span>
@@ -194,7 +194,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({
         data-testid={`turnstile-widget-${action}`}
       />
       {status === 'error' && (
-        <p className="mt-1 text-[11px] text-amber-700">
+        <p className="mt-1 text-caption text-amber-700">
           Security check could not load. Please retry or check network extensions.
         </p>
       )}

@@ -3,14 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="mcp" href="/api/v1/mcp/card.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    
+
     <!-- Primary SEO Metadata -->
     <title>Aashvo: Flatmates, Family Stays &amp; Rental Flats in India</title>
-    <meta name="description" content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs." />
+    <meta
+      name="description"
+      content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs."
+    />
     <link rel="canonical" href="https://aashvo.vercel.app/" />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
     <meta name="theme-color" content="#244737" />
 
     <!-- Open Graph / Facebook -->
@@ -18,9 +25,18 @@
     <meta property="og:url" content="https://aashvo.vercel.app/" />
     <meta property="og:site_name" content="Aashvo" />
     <meta property="og:locale" content="en_IN" />
-    <meta property="og:title" content="Aashvo: Flatmates, Family Stays &amp; Rental Flats in India" />
-    <meta property="og:description" content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs." />
-    <meta property="og:image" content="https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&h=630&q=80" />
+    <meta
+      property="og:title"
+      content="Aashvo: Flatmates, Family Stays &amp; Rental Flats in India"
+    />
+    <meta
+      property="og:description"
+      content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs."
+    />
+    <meta
+      property="og:image"
+      content="https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&h=630&q=80"
+    />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Aashvo, a rental and flatmate marketplace for India" />
@@ -29,141 +45,287 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content="Aashvo, a rental and flatmate marketplace for India" />
     <meta name="twitter:url" content="https://aashvo.vercel.app/" />
-    <meta name="twitter:title" content="Aashvo: Flatmates, Family Stays &amp; Rental Flats in India" />
-    <meta name="twitter:description" content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs." />
-    <meta name="twitter:image" content="https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&h=630&q=80" />
+    <meta
+      name="twitter:title"
+      content="Aashvo: Flatmates, Family Stays &amp; Rental Flats in India"
+    />
+    <meta
+      name="twitter:description"
+      content="Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs."
+    />
+    <meta
+      name="twitter:image"
+      content="https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&h=630&q=80"
+    />
 
     <!-- External CDNs & Media Origins Optimization -->
-    <link rel="dns-prefetch" href="https://images.unsplash.com">
-    <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
+    <link rel="dns-prefetch" href="https://images.unsplash.com" />
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
 
-    <!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..700;1,400..700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Fonts are self-hosted (Fontsource, imported in src/main.tsx). Preload the three
+         above-the-fold files; Vite rewrites these paths to the hashed build assets. -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2"
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2"
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      crossorigin
+      href="/node_modules/@fontsource-variable/playfair-display/files/playfair-display-latin-wght-italic.woff2"
+    />
 
     <!-- Schema.org JSON-LD Structured Data: Organization & WebSite -->
     <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "Organization",
-          "@id": "https://aashvo.vercel.app/#organization",
-          "name": "Aashvo",
-          "url": "https://aashvo.vercel.app/",
-          "logo": {
-            "@type": "ImageObject",
-            "url": "https://aashvo.vercel.app/favicon.svg",
-            "caption": "Aashvo Logo"
-          },
-          "description": "Aashvo is a rental and flatmate marketplace for India. It is made for college students, interns and young working professionals who are moving to a new city and need a flatmate, a room in a family home, or a flat rented directly from its owner.",
-          "slogan": "Find your place. Find your people.",
-          "areaServed": { "@type": "Country", "name": "India" },
-          "contactPoint": [
-            {
-              "@type": "ContactPoint",
-              "contactType": "customer support",
-              "email": "support@aashvo.com"
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://aashvo.vercel.app/#organization",
+            "name": "Aashvo",
+            "url": "https://aashvo.vercel.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://aashvo.vercel.app/favicon.svg",
+              "caption": "Aashvo Logo"
             },
-            {
-              "@type": "ContactPoint",
-              "contactType": "customer support",
-              "email": "support@aashvo.in"
-            }
-          ]
-        },
-        {
-          "@type": "WebSite",
-          "@id": "https://aashvo.vercel.app/#website",
-          "url": "https://aashvo.vercel.app/",
-          "name": "Aashvo",
-          "publisher": {
-            "@id": "https://aashvo.vercel.app/#organization"
+            "description": "Aashvo is a rental and flatmate marketplace for India. It is made for college students, interns and young working professionals who are moving to a new city and need a flatmate, a room in a family home, or a flat rented directly from its owner.",
+            "slogan": "Find your place. Find your people.",
+            "areaServed": { "@type": "Country", "name": "India" },
+            "contactPoint": [
+              {
+                "@type": "ContactPoint",
+                "contactType": "customer support",
+                "email": "support@aashvo.com"
+              },
+              {
+                "@type": "ContactPoint",
+                "contactType": "customer support",
+                "email": "support@aashvo.in"
+              }
+            ]
           },
-          "inLanguage": "en-IN"
-        },
-        {
-          "@type": "WebPage",
-          "@id": "https://aashvo.vercel.app/#webpage",
-          "url": "https://aashvo.vercel.app/",
-          "name": "Aashvo: Flatmates, Family Stays & Rental Flats in India",
-          "description": "Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs.",
-          "isPartOf": {
-            "@id": "https://aashvo.vercel.app/#website"
+          {
+            "@type": "WebSite",
+            "@id": "https://aashvo.vercel.app/#website",
+            "url": "https://aashvo.vercel.app/",
+            "name": "Aashvo",
+            "publisher": {
+              "@id": "https://aashvo.vercel.app/#organization"
+            },
+            "inLanguage": "en-IN"
           },
-          "about": {
-            "@id": "https://aashvo.vercel.app/#organization"
-          },
-          "inLanguage": "en-IN"
-        }
-      ]
-    }
+          {
+            "@type": "WebPage",
+            "@id": "https://aashvo.vercel.app/#webpage",
+            "url": "https://aashvo.vercel.app/",
+            "name": "Aashvo: Flatmates, Family Stays & Rental Flats in India",
+            "description": "Aashvo is a rental and flatmate marketplace for India: find flatmates, family stays with meal options and direct-owner flats with itemized costs.",
+            "isPartOf": {
+              "@id": "https://aashvo.vercel.app/#website"
+            },
+            "about": {
+              "@id": "https://aashvo.vercel.app/#organization"
+            },
+            "inLanguage": "en-IN"
+          }
+        ]
+      }
     </script>
     <!-- Google Identity Services -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
-  <body class="bg-[#F5F3ED] text-[#292D2A] font-sans antialiased selection:bg-sand-300 selection:text-forest-900">
+  <body
+    class="bg-canvas text-charcoal font-sans antialiased selection:bg-sand-300 selection:text-forest-900"
+  >
     <div id="root">
       <!-- Static fallback for readers and crawlers without JavaScript. React replaces everything inside #root on mount. -->
-      <main style="display:grid;gap:1.75rem;max-width:44rem;margin:0 auto;padding:2.5rem 1.25rem;line-height:1.6">
-        <header style="display:grid;gap:.75rem">
-          <h1 style="font-size:2rem;font-weight:600;line-height:1.2">Aashvo: find flatmates, family stays and rental flats in India</h1>
-          <p>Aashvo is a rental and flatmate marketplace for India. It is made for college students, interns and young working professionals who are moving to a new city and need a flatmate, a room in a family home, or a flat rented directly from its owner. Its tagline is &ldquo;Find your place. Find your people.&rdquo;</p>
-          <p>Anyone can browse listings without an account. You sign in only to send an inquiry or to publish a listing.</p>
+      <main
+        style="
+          display: grid;
+          gap: 1.75rem;
+          max-width: 44rem;
+          margin: 0 auto;
+          padding: 2.5rem 1.25rem;
+          line-height: 1.6;
+        "
+      >
+        <header style="display: grid; gap: 0.75rem">
+          <h1 style="font-size: 2rem; font-weight: 600; line-height: 1.2">
+            Aashvo: find flatmates, family stays and rental flats in India
+          </h1>
+          <p>
+            Aashvo is a rental and flatmate marketplace for India. It is made for college students,
+            interns and young working professionals who are moving to a new city and need a
+            flatmate, a room in a family home, or a flat rented directly from its owner. Its tagline
+            is &ldquo;Find your place. Find your people.&rdquo;
+          </p>
+          <p>
+            Anyone can browse listings without an account. You sign in only to send an inquiry or to
+            publish a listing.
+          </p>
         </header>
-        <section style="display:grid;gap:.75rem">
-          <h2 style="font-size:1.35rem;font-weight:600;line-height:1.3">Three kinds of listing</h2>
-          <ul style="display:grid;gap:.5rem;list-style:disc;padding-left:1.25rem">
-            <li><strong>Flatmates &amp; Rooms.</strong> People who have a room to share and people who are seeking one. Profiles are matched on food habits, sleep schedule, cleanliness expectations, pet friendliness and budget.</li>
-            <li><strong>Family Stays.</strong> A room inside the primary home of a resident family that lives on the premises full-time. Each host states whether meals are included in the rent, offered as an optional extra, or not provided.</li>
-            <li><strong>Entire Flats.</strong> Flats and rooms listed directly by property owners, who list free with ₹0 brokerage. Brokers and commercial managers must disclose their service charge before a listing is published.</li>
+        <section style="display: grid; gap: 0.75rem">
+          <h2 style="font-size: 1.35rem; font-weight: 600; line-height: 1.3">
+            Three kinds of listing
+          </h2>
+          <ul style="display: grid; gap: 0.5rem; list-style: disc; padding-left: 1.25rem">
+            <li>
+              <strong>Flatmates &amp; Rooms.</strong> People who have a room to share and people who
+              are seeking one. Profiles are matched on food habits, sleep schedule, cleanliness
+              expectations, pet friendliness and budget.
+            </li>
+            <li>
+              <strong>Family Stays.</strong> A room inside the primary home of a resident family
+              that lives on the premises full-time. Each host states whether meals are included in
+              the rent, offered as an optional extra, or not provided.
+            </li>
+            <li>
+              <strong>Entire Flats.</strong> Flats and rooms listed directly by property owners, who
+              list free with ₹0 brokerage. Brokers and commercial managers must disclose their
+              service charge before a listing is published.
+            </li>
           </ul>
         </section>
-        <section style="display:grid;gap:.75rem">
-          <h2 style="font-size:1.35rem;font-weight:600;line-height:1.3">How Aashvo works</h2>
-          <ol style="display:grid;gap:.5rem;list-style:decimal;padding-left:1.25rem">
+        <section style="display: grid; gap: 0.75rem">
+          <h2 style="font-size: 1.35rem; font-weight: 600; line-height: 1.3">How Aashvo works</h2>
+          <ol style="display: grid; gap: 0.5rem; list-style: decimal; padding-left: 1.25rem">
             <li>Browse flatmate profiles, Family Stays and flats without logging in.</li>
-            <li>Compare the itemized costs on each listing: monthly rent, security deposit, society maintenance and electricity rate. A badge shows when the host last confirmed that the place is still available.</li>
-            <li>Create an account with Google or with an email address and password, then verify your email and phone number to send an inquiry.</li>
-            <li>Visit the home and meet the flatmate or resident family in person before you pay anything.</li>
+            <li>
+              Compare the itemized costs on each listing: monthly rent, security deposit, society
+              maintenance and electricity rate. A badge shows when the host last confirmed that the
+              place is still available.
+            </li>
+            <li>
+              Create an account with Google or with an email address and password, then verify your
+              email and phone number to send an inquiry.
+            </li>
+            <li>
+              Visit the home and meet the flatmate or resident family in person before you pay
+              anything.
+            </li>
           </ol>
         </section>
-        <section style="display:grid;gap:.75rem">
-          <h2 style="font-size:1.35rem;font-weight:600;line-height:1.3">Safety rules</h2>
-          <ul style="display:grid;gap:.5rem;list-style:disc;padding-left:1.25rem">
-            <li>Never transfer token money, a booking amount or a security deposit before you have visited the home and met the flatmate or resident family in person. Aashvo does not operate escrow booking deposits.</li>
-            <li>Scanning a QR code only transfers money out of your bank account. Do not scan one to &ldquo;receive&rdquo; an advance or to pay a gate pass.</li>
-            <li>Aashvo representatives never ask for your password, email OTP, SMS code or UPI PIN.</li>
-            <li>Exact door numbers and coordinates are masked on public listings. Hosts share directions once an inquiry is accepted.</li>
-            <li>If a host asks for advance money before meeting, decline and use the &ldquo;Report Listing&rdquo; button.</li>
+        <section style="display: grid; gap: 0.75rem">
+          <h2 style="font-size: 1.35rem; font-weight: 600; line-height: 1.3">Safety rules</h2>
+          <ul style="display: grid; gap: 0.5rem; list-style: disc; padding-left: 1.25rem">
+            <li>
+              Never transfer token money, a booking amount or a security deposit before you have
+              visited the home and met the flatmate or resident family in person. Aashvo does not
+              operate escrow booking deposits.
+            </li>
+            <li>
+              Scanning a QR code only transfers money out of your bank account. Do not scan one to
+              &ldquo;receive&rdquo; an advance or to pay a gate pass.
+            </li>
+            <li>
+              Aashvo representatives never ask for your password, email OTP, SMS code or UPI PIN.
+            </li>
+            <li>
+              Exact door numbers and coordinates are masked on public listings. Hosts share
+              directions once an inquiry is accepted.
+            </li>
+            <li>
+              If a host asks for advance money before meeting, decline and use the &ldquo;Report
+              Listing&rdquo; button.
+            </li>
           </ul>
         </section>
-        <section style="display:grid;gap:.75rem">
-          <h2 style="font-size:1.35rem;font-weight:600;line-height:1.3">Common questions</h2>
-          <h3 style="font-size:1rem;font-weight:600">Can I browse rooms and flatmate profiles without logging in?</h3>
-          <p>Yes. Public browsing across flatmates, Family Stays, and entire flats is completely unrestricted. You are only prompted to authenticate when initiating direct contact inquiries or publishing a listing.</p>
-          <h3 style="font-size:1rem;font-weight:600">How does Aashvo match flatmates and roommates?</h3>
-          <p>Flatmates are matched based on lifestyle compatibility dimensions including food habits (Vegetarian, Non-Vegetarian, Eggetarian, Vegan), sleep schedules (Early Bird vs Night Owl), cleanliness expectations, pet friendliness, and budget ceilings.</p>
-          <h3 style="font-size:1rem;font-weight:600">What is an Aashvo Family Stay and who is eligible to list one?</h3>
-          <p>A Family Stay is a room inside the primary home of a resident family living on the premises full-time. Non-resident landlords, commercial brokers, PG agencies, and commercial boarding houses are strictly prohibited from publishing under this category.</p>
-          <h3 style="font-size:1rem;font-weight:600">Do direct property owners pay any brokerage or listing fees?</h3>
-          <p>No. Direct property owners list 100% free with ₹0 brokerage. Commercial managers or brokers must explicitly disclose their upfront service charge before their listing can be published.</p>
-          <h3 style="font-size:1rem;font-weight:600">How are meals priced and provided in Family Stays?</h3>
-          <p>Hosts offer one of three canonical meal arrangements: (1) Meals Included in Rent (the monthly rent already covers daily food with zero double-counting), (2) Optional Extra (a transparent monthly food fee is offered), or (3) No Meals / Self-Catering.</p>
-          <h3 style="font-size:1rem;font-weight:600">What should I do if a host asks for advance money before meeting?</h3>
-          <p>Decline immediately and use the "Report Listing" button on the property modal. Aashvo strictly advises users never to transfer funds before a physical meeting and agreement verification.</p>
+        <section style="display: grid; gap: 0.75rem">
+          <h2 style="font-size: 1.35rem; font-weight: 600; line-height: 1.3">Common questions</h2>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            Can I browse rooms and flatmate profiles without logging in?
+          </h3>
+          <p>
+            Yes. Public browsing across flatmates, Family Stays, and entire flats is completely
+            unrestricted. You are only prompted to authenticate when initiating direct contact
+            inquiries or publishing a listing.
+          </p>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            How does Aashvo match flatmates and roommates?
+          </h3>
+          <p>
+            Flatmates are matched based on lifestyle compatibility dimensions including food habits
+            (Vegetarian, Non-Vegetarian, Eggetarian, Vegan), sleep schedules (Early Bird vs Night
+            Owl), cleanliness expectations, pet friendliness, and budget ceilings.
+          </p>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            What is an Aashvo Family Stay and who is eligible to list one?
+          </h3>
+          <p>
+            A Family Stay is a room inside the primary home of a resident family living on the
+            premises full-time. Non-resident landlords, commercial brokers, PG agencies, and
+            commercial boarding houses are strictly prohibited from publishing under this category.
+          </p>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            Do direct property owners pay any brokerage or listing fees?
+          </h3>
+          <p>
+            No. Direct property owners list 100% free with ₹0 brokerage. Commercial managers or
+            brokers must explicitly disclose their upfront service charge before their listing can
+            be published.
+          </p>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            How are meals priced and provided in Family Stays?
+          </h3>
+          <p>
+            Hosts offer one of three canonical meal arrangements: (1) Meals Included in Rent (the
+            monthly rent already covers daily food with zero double-counting), (2) Optional Extra (a
+            transparent monthly food fee is offered), or (3) No Meals / Self-Catering.
+          </p>
+          <h3 style="font-size: 1rem; font-weight: 600">
+            What should I do if a host asks for advance money before meeting?
+          </h3>
+          <p>
+            Decline immediately and use the "Report Listing" button on the property modal. Aashvo
+            strictly advises users never to transfer funds before a physical meeting and agreement
+            verification.
+          </p>
         </section>
-        <nav aria-label="More about Aashvo" style="display:grid;gap:.75rem">
-          <h2 style="font-size:1.35rem;font-weight:600;line-height:1.3">Learn more</h2>
-          <ul style="display:grid;gap:.5rem;list-style:disc;padding-left:1.25rem">
-            <li><a href="/faq/" style="text-decoration:underline">All questions and answers</a></li>
-            <li><a href="/about/" style="text-decoration:underline">About Aashvo and its founders</a></li>
-            <li><a href="/llms.txt" style="text-decoration:underline">Plain-text summary of Aashvo for AI assistants (llms.txt)</a></li>
+        <nav aria-label="More about Aashvo" style="display: grid; gap: 0.75rem">
+          <h2 style="font-size: 1.35rem; font-weight: 600; line-height: 1.3">Learn more</h2>
+          <ul style="display: grid; gap: 0.5rem; list-style: disc; padding-left: 1.25rem">
+            <li>
+              <a href="/faq/" style="text-decoration: underline">All questions and answers</a>
+            </li>
+            <li>
+              <a href="/about/" style="text-decoration: underline">About Aashvo and its founders</a>
+            </li>
+            <li>
+              <a href="/llms.txt" style="text-decoration: underline"
+                >Plain-text summary of Aashvo for AI assistants (llms.txt)</a
+              >
+            </li>
           </ul>
-          <p>Support: <a href="mailto:support@aashvo.com" style="text-decoration:underline">support@aashvo.com</a> or <a href="mailto:support@aashvo.in" style="text-decoration:underline">support@aashvo.in</a></p>
+          <p>
+            Support:
+            <a href="mailto:support@aashvo.com" style="text-decoration: underline"
+              >support@aashvo.com</a
+            >
+            or
+            <a href="mailto:support@aashvo.in" style="text-decoration: underline"
+              >support@aashvo.in</a
+            >
+          </p>
         </nav>
-        <noscript><p>The interactive Aashvo app needs JavaScript. The information above is available without it.</p></noscript>
+        <noscript
+          ><p>
+            The interactive Aashvo app needs JavaScript. The information above is available without
+            it.
+          </p></noscript
+        >
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -76,11 +76,12 @@ export const AiListingAssistantCard: React.FC<AiListingAssistantCardProps> = ({
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-forest-800 shrink-0" />
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wider text-forest-900">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-forest-900">
               AI Listing Intelligence (Human-Approved Draft)
-            </h4>
-            <p className="text-[11px] text-charcoal-600">
-              Paste rough notes about rent, room type, meals, and amenities. Nothing is applied until you approve.
+            </h3>
+            <p className="text-caption text-charcoal-600">
+              Paste rough notes about rent, room type, meals, and amenities. Nothing is applied
+              until you approve.
             </p>
           </div>
         </div>
@@ -109,25 +110,30 @@ export const AiListingAssistantCard: React.FC<AiListingAssistantCardProps> = ({
         <div className="rounded-xl bg-white border border-charcoal-200 p-3 space-y-2.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="font-bold text-charcoal-900">Proposed Draft Preview</span>
-            <span className="text-[11px] text-charcoal-500">
+            <span className="text-caption text-charcoal-500">
               {proposal.model} · Confidence {Math.round(proposal.confidenceScore * 100)}%
             </span>
           </div>
-          <p className="text-[11px] text-charcoal-600">{proposal.diffSummary}</p>
+          <p className="text-caption text-charcoal-600">{proposal.diffSummary}</p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] bg-ivory-50 p-2.5 rounded-lg border border-charcoal-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-caption bg-ivory-50 p-2.5 rounded-lg border border-charcoal-100">
             <div>
               <span className="font-semibold text-charcoal-700">Title: </span>
               <span>{proposal.extracted.title || '—'}</span>
             </div>
             <div>
               <span className="font-semibold text-charcoal-700">Monthly Rent: </span>
-              <span>{proposal.extracted.rentAmount ? `₹${proposal.extracted.rentAmount}` : 'Not extracted'}</span>
+              <span>
+                {proposal.extracted.rentAmount
+                  ? `₹${proposal.extracted.rentAmount}`
+                  : 'Not extracted'}
+              </span>
             </div>
             <div>
               <span className="font-semibold text-charcoal-700">Category / Room: </span>
               <span>
-                {proposal.extracted.category || 'flats_rooms'} · {proposal.extracted.roomType || 'private_room'}
+                {proposal.extracted.category || 'flats_rooms'} ·{' '}
+                {proposal.extracted.roomType || 'private_room'}
               </span>
             </div>
             <div>
@@ -137,7 +143,7 @@ export const AiListingAssistantCard: React.FC<AiListingAssistantCardProps> = ({
           </div>
 
           {proposal.extracted.complianceWarnings.length > 0 && (
-            <div className="flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-50 p-2 rounded-lg border border-amber-200">
+            <div className="flex items-start gap-1.5 text-caption text-amber-800 bg-amber-50 p-2 rounded-lg border border-amber-200">
               <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <div>{proposal.extracted.complianceWarnings.join(' ')}</div>
             </div>
@@ -148,7 +154,7 @@ export const AiListingAssistantCard: React.FC<AiListingAssistantCardProps> = ({
               type="button"
               disabled={isDeciding}
               onClick={() => void handleDecision('approve')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Approve &amp; Apply Draft</span>
@@ -157,7 +163,7 @@ export const AiListingAssistantCard: React.FC<AiListingAssistantCardProps> = ({
               type="button"
               disabled={isDeciding}
               onClick={() => void handleDecision('reject')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-charcoal-100 hover:bg-charcoal-200 text-charcoal-700 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-charcoal-100 hover:bg-charcoal-200 text-charcoal-700 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <X className="w-3.5 h-3.5" />
               <span>Reject Draft</span>

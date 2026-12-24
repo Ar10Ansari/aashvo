@@ -1,4 +1,7 @@
-import React, { Suspense, lazy, useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
+// Retries a failed chunk import once, so a brief network drop does not leave a
+// dialog permanently broken.
+import { lazyWithRetry as lazy } from './utils/lazyWithRetry';
 import { MotionConfig } from 'framer-motion';
 import { Loader2, AlertCircle, Sparkles, X } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
@@ -10,90 +13,166 @@ import { DiscoverySection } from './components/discovery/DiscoverySection';
 import { OurFounders } from './components/about/OurFounders';
 import { Footer } from './components/layout/Footer';
 import { Toast } from './components/ui/Toast';
-import { ScrollProgressBar } from './components/motion/MotionPrimitives';
+import { useDialog } from './hooks/useDialog';
 
 // Route-level code splitting & dynamic imports for interactive modals
 const PropertyDetailModal = lazy(() =>
-  import('./components/property/PropertyDetailModal').then(m => ({ default: m.PropertyDetailModal }))
+  import('./components/property/PropertyDetailModal').then((m) => ({
+    default: m.PropertyDetailModal,
+  })),
 );
 const FlatmateDetailModal = lazy(() =>
-  import('./components/flatmate/FlatmateDetailModal').then(m => ({ default: m.FlatmateDetailModal }))
+  import('./components/flatmate/FlatmateDetailModal').then((m) => ({
+    default: m.FlatmateDetailModal,
+  })),
 );
 const ListPropertyModal = lazy(() =>
-  import('./components/listing/ListPropertyModal').then(m => ({ default: m.ListPropertyModal }))
+  import('./components/listing/ListPropertyModal').then((m) => ({ default: m.ListPropertyModal })),
 );
 const AdminModerationModal = lazy(() =>
-  import('./components/admin/AdminModerationModal').then(m => ({ default: m.AdminModerationModal }))
+  import('./components/admin/AdminModerationModal').then((m) => ({
+    default: m.AdminModerationModal,
+  })),
 );
 const AuthModal = lazy(() =>
-  import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal }))
+  import('./components/auth/AuthModal').then((m) => ({ default: m.AuthModal })),
 );
 const HelpCenterModal = lazy(() =>
-  import('./components/help/HelpCenterModal').then(m => ({ default: m.HelpCenterModal }))
+  import('./components/help/HelpCenterModal').then((m) => ({ default: m.HelpCenterModal })),
 );
 const ReportModal = lazy(() =>
-  import('./components/help/ReportModal').then(m => ({ default: m.ReportModal }))
+  import('./components/help/ReportModal').then((m) => ({ default: m.ReportModal })),
 );
 const RentalTrustModal = lazy(() =>
-  import('./components/rental/RentalTrustModal').then(m => ({ default: m.RentalTrustModal }))
+  import('./components/rental/RentalTrustModal').then((m) => ({ default: m.RentalTrustModal })),
 );
 const ConnectModal = lazy(() =>
-  import('./components/connect/ConnectModal').then(m => ({ default: m.ConnectModal }))
+  import('./components/connect/ConnectModal').then((m) => ({ default: m.ConnectModal })),
 );
 const RentSplitCalculatorModal = lazy(() =>
-  import('./components/calculator/RentSplitCalculatorModal').then(m => ({ default: m.RentSplitCalculatorModal }))
+  import('./components/calculator/RentSplitCalculatorModal').then((m) => ({
+    default: m.RentSplitCalculatorModal,
+  })),
 );
 const SavedListingsModal = lazy(() =>
-  import('./components/saved/SavedListingsModal').then(m => ({ default: m.SavedListingsModal }))
+  import('./components/saved/SavedListingsModal').then((m) => ({ default: m.SavedListingsModal })),
 );
 const OnboardingModal = lazy(() =>
-  import('./components/onboarding/OnboardingModal').then(m => ({ default: m.OnboardingModal }))
+  import('./components/onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
 );
 const MyProfileModal = lazy(() =>
-  import('./components/profile/MyProfileModal').then(m => ({ default: m.MyProfileModal }))
+  import('./components/profile/MyProfileModal').then((m) => ({ default: m.MyProfileModal })),
 );
 const MyActivityModal = lazy(() =>
-  import('./components/activity/MyActivityModal').then(m => ({ default: m.MyActivityModal }))
+  import('./components/activity/MyActivityModal').then((m) => ({ default: m.MyActivityModal })),
 );
 const PropertyComparisonModal = lazy(() =>
-  import('./components/property/PropertyComparisonModal').then(m => ({ default: m.PropertyComparisonModal }))
+  import('./components/property/PropertyComparisonModal').then((m) => ({
+    default: m.PropertyComparisonModal,
+  })),
 );
 const LegalInfoModal = lazy(() =>
-  import('./components/legal/LegalInfoModal').then(m => ({ default: m.LegalInfoModal }))
+  import('./components/legal/LegalInfoModal').then((m) => ({ default: m.LegalInfoModal })),
 );
 const AashvoAiConnectDrawer = lazy(() =>
-  import('./components/ai/AashvoAiConnectDrawer').then(m => ({ default: m.AashvoAiConnectDrawer }))
+  import('./components/ai/AashvoAiConnectDrawer').then((m) => ({
+    default: m.AashvoAiConnectDrawer,
+  })),
 );
 
 interface ModalFallbackProps {
   onClose?: () => void;
 }
 
-const ModalLoadingFallback: React.FC<ModalFallbackProps> = ({ onClose }) => (
-  <div
-    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
-    role="dialog"
-    aria-modal="true"
-    aria-label="Loading modal"
-    aria-busy="true"
-  >
-    <div className="relative flex flex-col items-center justify-center p-6 bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-xs w-full text-center">
-      {onClose && (
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute top-3 right-3 min-w-[44px] min-h-[44px] p-2 rounded-full text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          aria-label="Close loading dialog"
-        >
-          <X className="w-4 h-4 mx-auto" />
-        </button>
-      )}
-      <Loader2 className="w-8 h-8 text-forest-700 animate-spin mb-3" />
-      <p className="text-sm font-medium text-slate-800">Loading dialog...</p>
-      <span className="sr-only">Please wait while the dialog content is loaded</span>
+/** Shown while a lazy modal chunk downloads. A real dialog: scroll lock, focus trap, Escape. */
+const ModalLoadingFallback: React.FC<ModalFallbackProps> = ({ onClose }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialog(panelRef, { onClose, closeOnEscape: Boolean(onClose) });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-5">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Loading"
+        aria-busy="true"
+        className="relative flex flex-col items-center justify-center px-6 py-10 bg-surface rounded-3xl shadow-card border border-charcoal-900/10 max-w-xs w-full text-center"
+      >
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-2 right-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-charcoal-500 hover:text-ink hover:bg-charcoal-900/5 transition-colors duration-200 ease-apple"
+            aria-label="Close loading dialog"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+        <Loader2
+          className="w-8 h-8 text-forest-700 motion-safe:animate-spin mb-4"
+          aria-hidden="true"
+        />
+        <p className="text-base font-medium text-ink">Loading…</p>
+        <span className="sr-only">Please wait while this window loads</span>
+      </div>
     </div>
-  </div>
-);
+  );
+};
+
+interface ModalErrorDialogProps {
+  onRetry: () => void;
+  onClose?: () => void;
+}
+
+const ModalErrorDialog: React.FC<ModalErrorDialogProps> = ({ onRetry, onClose }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialog(panelRef, { onClose, closeOnEscape: Boolean(onClose) });
+  const buttonClass =
+    'min-h-[44px] px-5 text-sm font-semibold rounded-xl transition-colors duration-200 ease-apple';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-5">
+      <div
+        ref={panelRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="modal-error-title"
+        aria-describedby="modal-error-desc"
+        className="relative p-8 bg-surface rounded-3xl shadow-card border border-charcoal-900/10 max-w-sm w-full text-center"
+      >
+        <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-danger/10 flex items-center justify-center text-danger">
+          <AlertCircle className="w-6 h-6" aria-hidden="true" />
+        </div>
+        <h2 id="modal-error-title" className="text-lg font-semibold text-ink mb-2">
+          Unable to load dialog
+        </h2>
+        <p id="modal-error-desc" className="text-sm text-charcoal-500 mb-6">
+          A network issue interrupted loading this window. Please check your connection and try
+          again.
+        </p>
+        <div className="flex gap-2 justify-center">
+          <button
+            type="button"
+            onClick={onRetry}
+            className={`${buttonClass} text-ivory-50 bg-forest-800 hover:bg-forest-900`}
+          >
+            Try Again
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className={`${buttonClass} text-ink bg-charcoal-900/5 hover:bg-charcoal-900/10`}
+            >
+              Close
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface ModalErrorBoundaryProps {
   children: React.ReactNode;
@@ -121,57 +200,53 @@ class ModalErrorBoundary extends React.Component<ModalErrorBoundaryProps, ModalE
 
   render() {
     if (this.state.hasError) {
+      const { onClose } = this.props;
       return (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="modal-error-title"
-          aria-describedby="modal-error-desc"
-        >
-          <div className="relative p-6 bg-white rounded-2xl shadow-2xl border border-rose-100 max-w-sm w-full text-center">
-            <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-rose-50 flex items-center justify-center text-rose-600">
-              <AlertCircle className="w-6 h-6" />
-            </div>
-            <h3 id="modal-error-title" className="text-base font-semibold text-slate-900 mb-1">
-              Unable to load dialog
-            </h3>
-            <p id="modal-error-desc" className="text-xs text-slate-600 mb-5">
-              A network issue interrupted loading this window. Please check your connection and try again.
-            </p>
-            <div className="flex gap-2 justify-center">
-              <button
-                type="button"
-                onClick={this.handleRetry}
-                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-forest-700 hover:bg-forest-800 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-forest-600"
-              >
-                Try Again
-              </button>
-              {this.props.onClose && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    this.setState({ hasError: false, error: null });
-                    this.props.onClose!();
-                  }}
-                  className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400"
-                >
-                  Close
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        <ModalErrorDialog
+          onRetry={this.handleRetry}
+          onClose={
+            onClose
+              ? () => {
+                  this.setState({ hasError: false, error: null });
+                  onClose();
+                }
+              : undefined
+          }
+        />
       );
     }
     return this.props.children;
   }
 }
 
+/**
+ * One lazy modal with its own Suspense and error boundary. A chunk that is still loading,
+ * or that failed to load, then affects only this modal: dialogs already open stay mounted
+ * with their state, and the fallback's close button and Escape dismiss this modal alone.
+ */
+const ModalSlot: React.FC<{ onClose: () => void; children: React.ReactNode }> = ({
+  onClose,
+  children,
+}) => (
+  <ModalErrorBoundary onClose={onClose}>
+    <Suspense fallback={<ModalLoadingFallback onClose={onClose} />}>{children}</Suspense>
+  </ModalErrorBoundary>
+);
+
 // A TensorPass/OpenRouter sign-in returns to this page (popup or full redirect) with its OAuth
 // answer in the query string. Only the SDK inside the drawer chunk can consume it, so that one
 // case still loads the chunk at startup; every other page load leaves it alone.
 const isAiSignInReturn = () => /[?&](code|error)=/.test(window.location.search);
+
+// Pill offsets. Resting: phones clear the bottom dock (58px of controls plus the dock's own
+// safe-area padding); md and up has no dock, so only the device inset matters.
+const PILL_RESTING =
+  'bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))] md:bottom-[max(1.5rem,env(safe-area-inset-bottom))]';
+// While listings are selected the compare bar (60px tall, DiscoverySection) sits at the same
+// offset. Below lg the two overlap, so the pill rides 12px above the bar; from lg the bar
+// (max-w-xl, centred) ends well short of the pill and the resting offset is kept.
+const PILL_ABOVE_COMPARE_BAR =
+  'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] md:bottom-24 lg:bottom-[max(1.5rem,env(safe-area-inset-bottom))]';
 
 /**
  * AI Concierge launcher. The drawer drags in the ~590 kB vendor-mcp chunk (@tensorpass/*,
@@ -181,9 +256,14 @@ const isAiSignInReturn = () => /[?&](code|error)=/.test(window.location.search);
 const AiConcierge: React.FC = () => {
   const [isRequested, setIsRequested] = useState(isAiSignInReturn);
   const [isOpen, setIsOpen] = useState(false);
+  const { comparedPropertyIds } = useApp();
+  const aboveCompareBar = (comparedPropertyIds?.length ?? 0) > 0;
 
   return (
     <>
+      {/* Below sm the pill is an icon-only 48px circle so it does not sit over card content;
+          the accessible name stays on the button. z-30 keeps it under the header's menu
+          scrim (z-40) and every dialog (z-50). */}
       <button
         type="button"
         onClick={() => {
@@ -192,10 +272,10 @@ const AiConcierge: React.FC = () => {
         }}
         data-testid="open-ai-concierge-btn"
         aria-label="Open AASHVO AI Concierge"
-        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 inline-flex items-center gap-2 rounded-full bg-forest-900 hover:bg-forest-950 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-sand-300/25 transition-all hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-700"
+        className={`fixed ${aboveCompareBar ? PILL_ABOVE_COMPARE_BAR : PILL_RESTING} right-4 sm:right-6 mr-[var(--scroll-lock-gap,0px)] z-30 inline-flex items-center justify-center gap-2 h-12 w-12 sm:w-auto sm:px-5 rounded-full bg-forest-800 hover:bg-forest-900 text-ivory-50 text-sm font-semibold shadow-card press-scale transition-[background-color,transform,bottom] duration-200 ease-apple`}
       >
-        <Sparkles className="w-4 h-4 text-sand-300" />
-        <span>AASHVO AI</span>
+        <Sparkles className="w-4 h-4 text-sand-300" aria-hidden="true" />
+        <span className="hidden sm:inline">AASHVO AI</span>
       </button>
       {isRequested && (
         <ModalErrorBoundary
@@ -262,36 +342,23 @@ const MainLayout: React.FC = () => {
 
   const comparedProperties = properties.filter((p) => (comparedPropertyIds || []).includes(p.id));
 
-  const closeAllModals = () => {
-    setSelectedProperty(null);
-    setSelectedFlatmate(null);
-    setIsListPropertyOpen(false);
-    setIsAdminOpen(false);
-    setIsAuthOpen(false);
-    setIsHelpOpen(false);
-    setReportingTarget(null);
-    setIsRentalTrustOpen(false);
-    setIsConnectOpen(false);
-    setIsMyActivityOpen(false);
-    setIsMyProfileOpen(false);
-    setIsOnboardingOpen(false);
-    setIsCalculatorOpen(false);
-    setIsSavedOpen(false);
-    setIsCompareModalOpen(false);
-    setIsLegalModalOpen(false);
-  };
-
   return (
-    <div className="min-h-[100dvh] bg-[#F5F3ED] text-[#292D2A] flex flex-col font-sans selection:bg-sand-300 selection:text-forest-900">
-      {/* Scroll Progress Hairline */}
-      <ScrollProgressBar />
+    <div className="min-h-[100dvh] bg-canvas text-charcoal flex flex-col font-sans selection:bg-sand-300 selection:text-forest-900">
+      {/* Skip link: the first tab stop, visible only while focused */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-70 focus:inline-flex focus:items-center focus:min-h-[44px] focus:px-5 focus:rounded-xl focus:bg-forest-800 focus:text-ivory-50 focus:text-sm focus:font-semibold"
+      >
+        Skip to main content
+      </a>
 
       {/* 1. Frosted Glass Header */}
       <Navbar />
 
       {/* Main Content Area */}
-      <main className="flex-1">
-        {/* 2. Above-the-Fold Hero Composition & 3D Perspective Architectural Landscape */}
+      {/* tabIndex -1 lets the skip link move focus here; a landmark needs no focus ring. */}
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+        {/* 2. Hero: headline, category pills, search and the closing illustration */}
         <Hero />
 
         {/* 3. Property & Flatmate Discovery Grid (listings come straight after the hero) */}
@@ -311,126 +378,140 @@ const MainLayout: React.FC = () => {
       <MobileBottomNav />
 
       {/* Interactive Modals (Code-Split, Lazy-Loaded, with Accessible Fallback & Error Recovery) */}
-      <ModalErrorBoundary onClose={closeAllModals}>
-        <Suspense fallback={<ModalLoadingFallback onClose={closeAllModals} />}>
-          {selectedProperty && (
-            <PropertyDetailModal
-              property={selectedProperty}
-              onClose={() => setSelectedProperty(null)}
-            />
-          )}
+      {selectedProperty && (
+        <ModalSlot onClose={() => setSelectedProperty(null)}>
+          <PropertyDetailModal
+            property={selectedProperty}
+            onClose={() => setSelectedProperty(null)}
+          />
+        </ModalSlot>
+      )}
 
-          {selectedFlatmate && (
-            <FlatmateDetailModal
-              flatmate={selectedFlatmate}
-              onClose={() => setSelectedFlatmate(null)}
-            />
-          )}
+      {selectedFlatmate && (
+        <ModalSlot onClose={() => setSelectedFlatmate(null)}>
+          <FlatmateDetailModal
+            flatmate={selectedFlatmate}
+            onClose={() => setSelectedFlatmate(null)}
+          />
+        </ModalSlot>
+      )}
 
-          {isListPropertyOpen && (
-            <ListPropertyModal
-              onClose={() => setIsListPropertyOpen(false)}
-            />
-          )}
+      {isListPropertyOpen && (
+        <ModalSlot onClose={() => setIsListPropertyOpen(false)}>
+          <ListPropertyModal onClose={() => setIsListPropertyOpen(false)} />
+        </ModalSlot>
+      )}
 
-          {isAdminOpen && (
-            <AdminModerationModal
-              onClose={() => setIsAdminOpen(false)}
-            />
-          )}
+      {isAdminOpen && (
+        <ModalSlot onClose={() => setIsAdminOpen(false)}>
+          <AdminModerationModal onClose={() => setIsAdminOpen(false)} />
+        </ModalSlot>
+      )}
 
-          {isAuthOpen && (
-            <AuthModal
-              onClose={() => setIsAuthOpen(false)}
-            />
-          )}
+      {isAuthOpen && (
+        <ModalSlot onClose={() => setIsAuthOpen(false)}>
+          <AuthModal onClose={() => setIsAuthOpen(false)} />
+        </ModalSlot>
+      )}
 
-          {isHelpOpen && (
-            <HelpCenterModal
-              onClose={() => setIsHelpOpen(false)}
-            />
-          )}
+      {isHelpOpen && (
+        <ModalSlot onClose={() => setIsHelpOpen(false)}>
+          <HelpCenterModal onClose={() => setIsHelpOpen(false)} />
+        </ModalSlot>
+      )}
 
-          {reportingTarget && (
-            <ReportModal
-              target={reportingTarget}
-              onClose={() => setReportingTarget(null)}
-            />
-          )}
+      {reportingTarget && (
+        <ModalSlot onClose={() => setReportingTarget(null)}>
+          <ReportModal target={reportingTarget} onClose={() => setReportingTarget(null)} />
+        </ModalSlot>
+      )}
 
-          {isRentalTrustOpen && (
-            <RentalTrustModal
-              isOpen={isRentalTrustOpen}
-              onClose={() => setIsRentalTrustOpen(false)}
-              currentUser={currentUser}
-            />
-          )}
+      {isRentalTrustOpen && (
+        <ModalSlot onClose={() => setIsRentalTrustOpen(false)}>
+          <RentalTrustModal
+            isOpen={isRentalTrustOpen}
+            onClose={() => setIsRentalTrustOpen(false)}
+            currentUser={currentUser}
+          />
+        </ModalSlot>
+      )}
 
-          {isConnectOpen && (
-            <ConnectModal
-              isOpen={isConnectOpen}
-              onClose={() => setIsConnectOpen(false)}
-              initialTab={connectInitialTab}
-            />
-          )}
+      {isConnectOpen && (
+        <ModalSlot onClose={() => setIsConnectOpen(false)}>
+          <ConnectModal
+            isOpen={isConnectOpen}
+            onClose={() => setIsConnectOpen(false)}
+            initialTab={connectInitialTab}
+          />
+        </ModalSlot>
+      )}
 
-          {isMyActivityOpen && (
-            <MyActivityModal
-              isOpen={isMyActivityOpen}
-              onClose={() => setIsMyActivityOpen(false)}
-              initialTab={myActivityInitialTab}
-            />
-          )}
+      {isMyActivityOpen && (
+        <ModalSlot onClose={() => setIsMyActivityOpen(false)}>
+          <MyActivityModal
+            isOpen={isMyActivityOpen}
+            onClose={() => setIsMyActivityOpen(false)}
+            initialTab={myActivityInitialTab}
+          />
+        </ModalSlot>
+      )}
 
-          {isMyProfileOpen && (
-            <MyProfileModal
-              isOpen={isMyProfileOpen}
-              onClose={() => setIsMyProfileOpen(false)}
-              onOpenOnboarding={(step) => openOnboardingModal(step)}
-            />
-          )}
+      {isMyProfileOpen && (
+        <ModalSlot onClose={() => setIsMyProfileOpen(false)}>
+          <MyProfileModal
+            isOpen={isMyProfileOpen}
+            onClose={() => setIsMyProfileOpen(false)}
+            onOpenOnboarding={(step) => openOnboardingModal(step)}
+          />
+        </ModalSlot>
+      )}
 
-          {isOnboardingOpen && (
-            <OnboardingModal
-              isOpen={isOnboardingOpen}
-              onClose={() => setIsOnboardingOpen(false)}
-              initialStep={onboardingInitialStep}
-            />
-          )}
+      {isOnboardingOpen && (
+        <ModalSlot onClose={() => setIsOnboardingOpen(false)}>
+          <OnboardingModal
+            isOpen={isOnboardingOpen}
+            onClose={() => setIsOnboardingOpen(false)}
+            initialStep={onboardingInitialStep}
+          />
+        </ModalSlot>
+      )}
 
-          {isCalculatorOpen && (
-            <RentSplitCalculatorModal
-              isOpen={isCalculatorOpen}
-              onClose={() => setIsCalculatorOpen(false)}
-            />
-          )}
+      {isCalculatorOpen && (
+        <ModalSlot onClose={() => setIsCalculatorOpen(false)}>
+          <RentSplitCalculatorModal
+            isOpen={isCalculatorOpen}
+            onClose={() => setIsCalculatorOpen(false)}
+          />
+        </ModalSlot>
+      )}
 
-          {isSavedOpen && (
-            <SavedListingsModal
-              isOpen={isSavedOpen}
-              onClose={() => setIsSavedOpen(false)}
-            />
-          )}
+      {isSavedOpen && (
+        <ModalSlot onClose={() => setIsSavedOpen(false)}>
+          <SavedListingsModal isOpen={isSavedOpen} onClose={() => setIsSavedOpen(false)} />
+        </ModalSlot>
+      )}
 
-          {isCompareModalOpen && (
-            <PropertyComparisonModal
-              isOpen={isCompareModalOpen}
-              properties={comparedProperties}
-              onClose={() => setIsCompareModalOpen(false)}
-              onRemoveProperty={toggleCompareProperty}
-              onSelectProperty={(p) => setSelectedProperty(p)}
-            />
-          )}
+      {isCompareModalOpen && (
+        <ModalSlot onClose={() => setIsCompareModalOpen(false)}>
+          <PropertyComparisonModal
+            isOpen={isCompareModalOpen}
+            properties={comparedProperties}
+            onClose={() => setIsCompareModalOpen(false)}
+            onRemoveProperty={toggleCompareProperty}
+            onSelectProperty={(p) => setSelectedProperty(p)}
+          />
+        </ModalSlot>
+      )}
 
-          {isLegalModalOpen && (
-            <LegalInfoModal
-              isOpen={isLegalModalOpen}
-              onClose={() => setIsLegalModalOpen(false)}
-              initialTab={legalModalTab}
-            />
-          )}
-        </Suspense>
-      </ModalErrorBoundary>
+      {isLegalModalOpen && (
+        <ModalSlot onClose={() => setIsLegalModalOpen(false)}>
+          <LegalInfoModal
+            isOpen={isLegalModalOpen}
+            onClose={() => setIsLegalModalOpen(false)}
+            initialTab={legalModalTab}
+          />
+        </ModalSlot>
+      )}
 
       {/* Global Status Toast */}
       <Toast />
