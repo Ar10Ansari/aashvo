@@ -11,10 +11,13 @@ on:
       - 'package.json'
       - 'package-lock.json'
   push:
+    # No path filter: a push that touches only the website must also retry a
+    # production migration that failed earlier, or Render would deploy over it.
     branches: [master, main, infra/neon-staging, feat/cto-platform-stabilization]
-    paths:
-      - 'apps/api/**'
-      - 'packages/contracts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   api-quality-and-postgres:
@@ -57,3 +60,39 @@ jobs:
       - run: npm --workspace=apps/api run typecheck
       - run: npm run api:build
       - run: npm run api:test
+
+  # Render's free plan ignores preDeployCommand, so production migrations run here.
+  # render.yaml uses autoDeployTrigger: checksPass, so a failure here blocks the deploy.
+  migrate-production:
+    needs: api-quality-and-postgres
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: production-database
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      # The secret is exposed only to this step. It must be the owner's session
+      # connection (port 5432): migrations cannot run through the transaction pooler.
+      - name: Apply pending migrations to production
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DIRECT_URL }}
+          DIRECT_URL: ${{ secrets.PRODUCTION_DIRECT_URL }}
+        run: |
+          case "$DIRECT_URL" in
+            '') echo '::error::PRODUCTION_DIRECT_URL is not set in the production environment.'; exit 1 ;;
+            *:6543/*) echo '::error::PRODUCTION_DIRECT_URL must use the session connection on port 5432, not 6543.'; exit 1 ;;
+            *://aashvo_api_runtime*) echo '::error::PRODUCTION_DIRECT_URL must use the database owner, not the API runtime role.'; exit 1 ;;
+          esac
+          npm --workspace=apps/api exec prisma migrate deploy

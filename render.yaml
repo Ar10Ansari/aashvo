@@ -5,10 +5,11 @@ services:
     plan: free
     region: singapore
     buildCommand: npm ci --include=dev && npm run contracts:build && npm --workspace=apps/api run prisma:generate && npm --workspace=apps/api run build
-    preDeployCommand: npm --workspace=apps/api exec prisma migrate deploy
     startCommand: npm --workspace=apps/api run start
     healthCheckPath: /api/v1/health/live
-    autoDeploy: true
+    # The free plan ignores preDeployCommand. API CI applies migrations on master,
+    # and this setting holds the deploy until that has passed.
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
