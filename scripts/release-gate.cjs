@@ -44,6 +44,9 @@ check('Production vs Staging Render blueprint isolation', () => {
   if (/aashvo-staging|aashvo_staging|feat\/cto-platform-stabilization|infra\/neon-staging/i.test(prodYaml)) {
     throw new Error('Production render.yaml references staging branches or staging databases.');
   }
+  if (/^\s*preDeployCommand:/m.test(prodYaml) && /^\s*plan:\s*free\b/m.test(prodYaml)) {
+    throw new Error('render.yaml combines unsupported preDeployCommand with plan: free.');
+  }
   const stagingYaml = fs.readFileSync(path.join(ROOT, 'render.staging.yaml'), 'utf8');
   if (!/branch:\s*feat\/cto-platform-stabilization/.test(stagingYaml)) {
     throw new Error('render.staging.yaml must target feat/cto-platform-stabilization.');
